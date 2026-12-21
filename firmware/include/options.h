@@ -2,14 +2,17 @@
 #include "settings.h"
 #include <initializer_list>
 #include <stdint.h>
+#include <stddef.h>
 #include <string.h>
 
 struct Options {
   char ssid[33]{}, password[64]{};
   uint8_t day=HEHE_DAY_PWM, night=HEHE_NIGHT_PWM, start=HEHE_DAY_START, end=HEHE_NIGHT_START;
+  // Keep the original NVS layout as a prefix for upgrades.
+  uint8_t interval=10;
   bool valid() const {
     return !ssid[32] && !password[63] && (!*password || (*ssid && strlen(password)>=8))
-      && day && night && start<end && end<24;
+      && day && night && start<end && end<24 && interval>=10 && interval<=60 && interval%5==0;
   }
   int level(int hour) const { return hour>=start && hour<end ? day : night; }
   bool wifi(const char *name,const char *key) {
@@ -20,5 +23,34 @@ struct Options {
     strcpy(ssid,name);
     strcpy(password,key);
     return true;
+  }
+};
+
+constexpr size_t legacySize=offsetof(Options,interval);
+static_assert(legacySize==101,"Preserve the options1 layout");
+
+inline bool restoreOptions(Options &target,const void *bytes,size_t size) {
+  if (size!=legacySize && size!=sizeof(Options)) return false;
+  Options saved;
+  memcpy(&saved,bytes,size);
+  if (!saved.valid()) return false;
+  target=saved;
+  return true;
+}
+
+struct PollSchedule {
+  uint32_t last[2]{};
+  bool pending[2]={true,true};
+  int next=0;
+  int take(uint32_t now,uint32_t intervalMs) {
+    for (int n=0;n<2;++n) {
+      int i=(next+n)%2;
+      if (!pending[i] && now-last[i]<intervalMs) continue;
+      pending[i]=false;
+      last[i]=now;
+      next=1-i;
+      return i;
+    }
+    return -1;
   }
 };

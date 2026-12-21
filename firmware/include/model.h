@@ -2,11 +2,7 @@
 #include <stdint.h>
 #include <time.h>
 
-struct Station { const char *id, *title; };
-constexpr Station stations[] = {
-  {"de:05111:18287", "Benrather Straße U"},
-  {"de:05111:18234", "Steinstraße / Königsallee U"}
-};
+#include "stations.h"
 
 struct Departure {
   time_t when;
@@ -17,6 +13,8 @@ struct Departure {
 
 struct Board {
   Departure rows[12]{};
+  Departure pinned{};
+  uint32_t revision=0;
   int count = 0;
   time_t received = 0;
   bool failed = false;
@@ -24,7 +22,9 @@ struct Board {
   bool stale(time_t now) const {
     return received && (now < received || now-received >= 90);
   }
-  void insert(const Departure &d) {
+  void insert(const Departure &d,const Route *favorite=nullptr) {
+    if (favorite && favorite->matches(d.line,d.destination) &&
+        (!pinned.when || d.when<pinned.when)) pinned=d;
     int pos = 0;
     while (pos < count && rows[pos].when <= d.when) ++pos;
     if (pos >= 12) return;
@@ -32,10 +32,25 @@ struct Board {
     for (int i=count-1; i>pos; --i) rows[i]=rows[i-1];
     rows[pos]=d;
   }
-  const Departure *visible(int index, time_t now) const {
+  const Departure *visible(int index, time_t now,const Route *favorite=nullptr) const {
     if (!received || stale(now)) return nullptr;
-    for (int i=0;i<count;++i)
-      if (rows[i].when >= now && index-- == 0) return &rows[i];
+    const Departure *first=nullptr;
+    if (favorite && *favorite->line) {
+      if (pinned.when && pinned.when>=now) first=&pinned;
+      else for (int i=0;i<count;++i)
+        if (rows[i].when>=now && favorite->matches(rows[i].line,rows[i].destination)) {
+          first=&rows[i];
+          break;
+        }
+      if (index--==0) return first;
+    }
+    bool skipped=false;
+    for (int i=0;i<count;++i) {
+      if (rows[i].when<now) continue;
+      if (!skipped && first && first->when==rows[i].when &&
+          favorite->matches(rows[i].line,rows[i].destination)) { skipped=true; continue; }
+      if (index--==0) return &rows[i];
+    }
     return nullptr;
   }
 };

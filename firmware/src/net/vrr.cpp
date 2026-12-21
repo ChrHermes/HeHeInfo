@@ -6,6 +6,7 @@
 #include "net/trusted_roots.h"
 #include "net/rapid.h"
 #include "net/service.h"
+#include "net/lookup.h"
 
 namespace {
 // Read a TLS record in chunks instead of polling the socket for each JSON byte.
@@ -38,11 +39,30 @@ public:
 };
 }
 
-bool fetchBoard(int station, Board &out) {
-  const char *id=stations[station].id;
-  String url=String("https://openservice.vrr.de/openservice/XML_DM_REQUEST?"
-    "outputFormat=rapidJSON&version=11.0.6.72&type_dm=stop&name_dm=")+id+
-    "&mode=direct&useRealtime=1&limit=20&includedMeans=checkbox&inclMOT_2=on";
+Lookup lookup;
+
+static String encode(const char *text) {
+  String result;
+  char encoded[4];
+  while (*text) {
+    snprintf(encoded,sizeof encoded,"%%%02X",uint8_t(*text++));
+    result+=encoded;
+  }
+  return result;
+}
+
+static bool request(const Station *stop,Board &out,Choices *choices=nullptr) {
+  const char *id=stop?stop->id:"Suche";
+  String url="https://openservice.vrr.de/openservice/";
+  if (stop) {
+    url+="XML_DM_REQUEST?outputFormat=rapidJSON&version=11.0.6.72&type_dm=stop&name_dm=";
+    url+=id;
+    url+="&mode=direct&useRealtime=1&includedMeans=checkbox&inclMOT_2=on&limit=";
+    url+=(choices || *stop->favorite.line)?"40":"20";
+  } else {
+    url+="XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&locationServerActive=1&anyObjFilter_sf=2&anyMaxSizeHitList=12&type_sf=any&name_sf=";
+    url+=encode(lookup.query);
+  }
   WiFiClientSecure socket;
   socket.setCACertBundle(DJ_TRUSTED_ROOTS);
   socket.setHandshakeTimeout(8);
@@ -55,14 +75,27 @@ bool fetchBoard(int station, Board &out) {
   bool ok=false;
   if (code==200) {
     ResponseReader reader(http.getStream());
-    ok=rapid::parse(reader,id,time(nullptr),out);
+    ok=stop ? rapid::parse(reader,id,time(nullptr),out,&stop->favorite,choices)
+            : rapid::search(reader,lookup.stops,lookup.count);
   }
   socket.stop();
   http.end();
   Serial.printf("%s HTTP %d %s, heap %u, stack %u\n",id,code,
                 ok?"OK":"Fehler",ESP.getFreeHeap(),uxTaskGetStackHighWaterMark(nullptr));
-  if (ok) Serial.printf("%s: %d Abfahrten, erste Linie %s\n",id,out.count,
+  if (ok && stop) Serial.printf("%s: %d Abfahrten, erste Linie %s\n",id,out.count,
                         out.count ? out.rows[0].line : "-");
   return ok;
+}
+bool fetchBoard(const Station &stop,Board &out) {
+  return request(&stop,out);
+}
+void processLookup() {
+  if (lookup.state.load()!=Lookup::Requested) return;
+  Board scratch;
+  lookup.count=0;
+  lookup.choices.count=0;
+  bool ok=lookup.routes ? request(&lookup.selected,scratch,&lookup.choices)
+                        : request(nullptr,scratch);
+  lookup.state.store(ok?Lookup::Ready:Lookup::Error);
 }
 #endif

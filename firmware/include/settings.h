@@ -1,5 +1,5 @@
 #pragma once
-#if __has_include("heheinfo.local.h")
+#if !defined(HEHE_OTA_IMAGE) && __has_include("heheinfo.local.h")
 #include "heheinfo.local.h"
 #else
 #include "config.example.h"

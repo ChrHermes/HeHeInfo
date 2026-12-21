@@ -5,7 +5,7 @@ import os
 
 def generate(path):
     values = {}
-    if path.exists():
+    if path is not None and path.exists():
         for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
             key, sep, value = line.partition("=")
             key = key.strip()
@@ -35,7 +35,7 @@ if "Import" in globals() or "Import" in dir(__builtins__):
     root = Path(env["PROJECT_DIR"]).parent
     target = root / ".build" / env["PIOENV"] / "wifi_seed.h"
     target.parent.mkdir(parents=True, exist_ok=True)
-    data = generate(root / ".env")
+    data = generate(None if env["PIOENV"] == "e32r40t-ota" else root / ".env")
     if not target.exists() or target.read_text() != data:
         with os.fdopen(os.open(target, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600), "w") as out:
             out.write(data)

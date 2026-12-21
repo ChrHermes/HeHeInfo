@@ -3,15 +3,53 @@
 #include "demo.h"
 #include "panel.h"
 #include "options.h"
+#include "ota_image.h"
 #include <sstream>
 namespace panel { TFT_eSprite strip; }
 
 int main() {
+  PollSchedule schedule;
+  uint32_t base=0xfffffff0;
+  assert(schedule.take(base,10000)==0);
+  assert(schedule.take(base+2500,10000)==1);
+  assert(schedule.take(base+9999,10000)==-1);
+  assert(schedule.take(base+10000,10000)==0);
+  assert(schedule.take(base+12500,30000)==-1);
+  assert(schedule.take(base+12500,10000)==1);
+  assert(schedule.take(base+30000,10000)==0);
+  assert(schedule.take(base+45000,10000)==1); // long fetch cannot starve the other stop
+
+  ImageCheck image;
+  uint8_t header[36]={0xe9};
+  assert(!ImageCheck::header(header,sizeof header));
+  memcpy(header+32,"\x32\x54\xcd\xab",4);
+  assert(ImageCheck::header(header,sizeof header));
+  assert(!ImageCheck::header(header,35));
+  header[12]=1;
+  assert(!ImageCheck::header(header,sizeof header));
+  auto marker=reinterpret_cast<const uint8_t *>(otaTarget);
+  image.scan(marker,3);
+  assert(!image.found);
+  image.scan(marker+3,sizeof otaTarget-4);
+  assert(image.found);
+
   Options options;
   assert(options.valid());
   assert(options.level(options.start)==options.day);
   assert(options.level(options.end)==options.night);
   assert(options.wifi("Testnetz","12345678"));
+  Options migrated;
+  options.day=170;
+  options.interval=55;
+  assert(restoreOptions(migrated,&options,legacySize));
+  assert(migrated.interval==10 && migrated.day==170 && !strcmp(migrated.ssid,"Testnetz"));
+  assert(!strcmp(migrated.password,"12345678"));
+  assert(restoreOptions(migrated,&options,sizeof options) && migrated.interval==55);
+  assert(!restoreOptions(migrated,&options,legacySize-1));
+  for (int seconds=0;seconds<=65;++seconds) {
+    migrated.interval=seconds;
+    assert(migrated.valid()==(seconds>=10 && seconds<=60 && seconds%5==0));
+  }
   assert(!options.wifi("Testnetz","kurz"));
   assert(!options.wifi("","12345678"));
   assert(!options.wifi("123456789012345678901234567890123",""));
@@ -66,6 +104,49 @@ int main() {
   }
   bulk<<"]}";
   assert(rapid::parse(bulk,stations[0].id,now,b) && b.count==12);
+  Station hits[12]{};
+  int hitCount=0;
+  std::stringstream stops(R"({"locations":[
+    {"id":"de:05111:18036","type":"stop","name":"Heinrich-Heine-Allee","productClasses":[2,5]},
+    {"id":"de:05111:18036","type":"stop","name":"Duplicate","productClasses":[2]},
+    {"id":"de:05111:18287","type":"stop","name":"Benrather Straße","assignedStops":[{"productClasses":[2]}]},
+    {"id":"de:05111:18001","type":"stop","name":"Bus","productClasses":[5]},
+    {"id":"de:05111:18002&limit=1","type":"stop","name":"Invalid","productClasses":[2]}
+  ]})");
+  assert(rapid::search(stops,hits,hitCount) && hitCount==2);
+  assert(!strcmp(hits[0].id,"de:05111:18036") && !strcmp(hits[1].title,"Benrather Straße"));
+  Choices choices;
+  choices.add("U72","Ratingen 19");
+  choices.add("U72","Ratingen 19");
+  choices.add("U72","Gegenrichtung");
+  choices.add("701","Tram");
+  assert(choices.count==2);
+  auto &favorite=choices.routes[1];
+  assert(favorite.matches("U72","Ratingen 19"));
+  std::stringstream later(bulk.str());
+  Choices offered;
+  assert(rapid::parse(later,stations[0].id,now,b,&favorite,&offered));
+  assert(offered.count==20 && b.count==12 && b.visible(0,now,&favorite)==&b.pinned);
+  assert(!strcmp(b.pinned.destination,"Ratingen 19") && b.visible(1,now,&favorite)==&b.rows[0]);
+  assert(!b.visible(0,now+90,&favorite));
+  Board sample;
+  sample.received=now;
+  Departure dep{};
+  strcpy(dep.line,"U72");
+  strcpy(dep.destination,"Gegenrichtung");
+  dep.when=now+20;
+  sample.insert(dep,&favorite);
+  assert(!sample.visible(0,now,&favorite) && sample.visible(1,now,&favorite)==&sample.rows[0]);
+  strcpy(dep.destination,"Ratingen 19");
+  dep.when=now+60;
+  sample.insert(dep,&favorite);
+  dep.when=now+80;
+  sample.insert(dep,&favorite);
+  assert(sample.visible(0,now,&favorite)->when==now+60);
+  assert(sample.visible(1,now,&favorite)->when==now+20);
+  assert(sample.visible(2,now,&favorite)->when==now+80);
+  assert(sample.visible(0,now+61,&favorite)->when==now+80);
+  assert(!sample.visible(1,now+61,&favorite));
   Board boards[2];
   demo(boards,now);
   Navigation nav;
@@ -101,5 +182,14 @@ int main() {
   assert(nav.page==Page::Overview);
   draw();
   assert(!memcmp(overview,screen.screen,sizeof overview));
-  puts("OK: VRR, Zeit, Navigation, Rendering");
+  strcpy(stations[0].favorite.line,"U72");
+  strcpy(stations[0].favorite.destination,"D-Benrath Btf");
+  draw();
+  assert(memcmp(overview,screen.screen,144*sizeof overview[0]));
+  assert(!memcmp(overview[144],screen.screen[144],144*sizeof overview[0]));
+  screen.save(".build/favorite.ppm");
+  stations[0]=defaults[0];
+  draw();
+  assert(!memcmp(overview,screen.screen,sizeof overview));
+  puts("OK: VRR, Haltestellen, Favoriten, Zeit, Navigation, Rendering");
 }

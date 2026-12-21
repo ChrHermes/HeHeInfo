@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "panel.h"
 using panel::strip;
+Station stations[2]={defaults[0],defaults[1]};
 
 namespace {
 constexpr uint16_t amber=0xFC66, dim=0x92A2;
@@ -90,7 +91,9 @@ void render(const Navigation &nav,const Board *boards,time_t now,const char *sta
     header.y=k*144;
     header.height=detail?48:30;
     header.style=detail?Band::Back:Band::Title;
-    snprintf(header.left,sizeof header.left,"%s",stations[s].title);
+    const char *title=stations[s].title;
+    if (!strncmp(title,"Düsseldorf, ",strlen("Düsseldorf, "))) title+=strlen("Düsseldorf, ");
+    snprintf(header.left,sizeof header.left,"%s",title);
     strcpy(header.right,detail?"<Zurück":board.stale(now)?"ALT":board.failed?"Fehler":"Min >");
     paint(slot++,header);
     for (int i=0;i<(detail?6:3);++i) {
@@ -98,15 +101,21 @@ void render(const Navigation &nav,const Board *boards,time_t now,const char *sta
       row.style=Band::Train;
       row.height=detail?40:38;
       row.y=header.y+header.height+i*row.height;
-      if (auto d=board.visible(i,now)) {
-        strcpy(row.left,d->line);
+      const Route &fav=stations[s].favorite;
+      bool pinned=!i && *fav.line;
+      if (auto d=board.visible(i,now,&fav)) {
+        snprintf(row.left,sizeof row.left,"%s%s",pinned?"*":"",d->line);
         const char *dest=d->destination;
         if (!strncmp(dest,"D-",2)) dest+=2;
         snprintf(row.middle,sizeof row.middle,"%s",dest);
         if (d->cancelled) strcpy(row.right,"Ausfall");
         else if (d->minutes(now)==0) strcpy(row.right,"jetzt");
         else snprintf(row.right,sizeof row.right,"%s%d",d->predicted?"":"~",d->minutes(now));
-      } else if (!i) {
+      } else if (pinned) {
+        snprintf(row.left,sizeof row.left,"*%s",fav.line);
+        snprintf(row.middle,sizeof row.middle,"%s",fav.destination);
+        strcpy(row.right,"-");
+      } else if (!i || (i==1 && *fav.line && !board.visible(0,now,&fav))) {
         strcpy(row.middle,board.stale(now)?"Daten veraltet":board.received?"Keine Abfahrten":
                board.failed?"VRR-Fehler":"Warte auf Daten");
       }

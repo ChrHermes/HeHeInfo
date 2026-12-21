@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <atomic>
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Preferences.h>
@@ -7,10 +8,14 @@
 #include "wifi_seed.h"
 #include "ui.h"
 #include "panel.h"
+#include "net/web_ota.h"
+#include "net/station_web.h"
+#include "ota_image.h"
 
 namespace control {
 Options current;
 namespace {
+std::atomic<uint32_t> pollMs{10000};
 WebServer server(80);
 Preferences store;
 bool writable=false, ap=false, serving=false, online=false, changed=false;
@@ -26,6 +31,7 @@ String randomCode() {
 bool save(const Options &v) {
   if (!writable || !v.valid() || store.putBytes("options1",&v,sizeof v)!=sizeof v) return false;
   current=v;
+  pollMs.store(v.interval*1000u);
   changed=true;
   return true;
 }
@@ -48,7 +54,7 @@ bool auth() {
 void page() {
   if (!auth()) return;
   String html;
-  html.reserve(3900);
+  html.reserve(6800);
   html+=R"HTML(<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HeHeInfo · Einstellungen</title>
 <style>
@@ -61,21 +67,33 @@ button{background:#ffb13e;color:#17130a;font-weight:700}small{color:#ddcfb6}p{ov
   html+=online?" · WLAN verbunden":" · WLAN offline";
   if (server.hasArg("ok")) html+="<p>Anzeige gespeichert.</p>";
   String hidden="<input type=hidden name=token value='"+token+"'>";
+#if !HEHE_DEMO
+  if (server.hasArg("saved")) html+="<p>Haltestelle und Favorit gespeichert.</p>";
+  stationWeb::cards(html,hidden);
+#endif
   html+="<section><h2>Anzeige</h2><form method=post action=/display>"+hidden;
-  auto number=[&](const char *label,const char *name,int val,int low,int high) {
-    html+=String("<label>")+label+"<input required type=number name="+name+" min="+low+" max="+high+" value="+val+"></label>";
+  auto number=[&](const char *label,const char *name,int val,int low,int high,int step=1) {
+    html+=String("<label>")+label+"<input required type=number name="+name+" min="+low+" max="+high+" step="+step+" value="+val+"></label>";
   };
   number("Helligkeit am Tag (1–255)","day",current.day,1,255);
   number("Helligkeit bei Nacht (1–255)","night",current.night,1,255);
   number("Tag ab (Stunde)","start",current.start,0,22);
   number("Nacht ab (Stunde)","end",current.end,1,23);
+  number("VRR-Aktualisierung (Sekunden, 10–60)","interval",current.interval,10,60,5);
   html+="<button>Anzeige speichern</button></form></section><section><h2>WLAN</h2><p>Gespeichert: ";
   html+=*current.ssid?escaped(current.ssid):String("Kein Netzwerk");
   html+="</p><form method=post action=/wifi>"+hidden;
   html+=R"HTML(<label>Neues WLAN (2,4 GHz)<input required name=ssid maxlength=32 autocomplete=off></label>
 <label>WLAN-Passwort<input type=password name=password minlength=8 maxlength=63 autocomplete=new-password></label>
 <p><small>Nur bei einem offenen Netz leer lassen. Das Gerät startet nach dem Speichern neu. Die neue Adresse steht im Displaymenü.</small></p>
-<button>WLAN speichern und neu starten</button></form></section></html>)HTML";
+<button>WLAN speichern und neu starten</button></form></section>)HTML";
+  html+="<section><h2>Firmware-Update</h2><p><small>";
+  html+=otaTarget;
+  html+=" · Build " __DATE__ " " __TIME__ "</small></p>";
+  html+="<form method=post enctype=multipart/form-data action='/firmware?token="+token+"'>";
+  html+=R"HTML(<label>HeHeInfo firmware.bin<input required type=file name=firmware accept=".bin"></label>
+<p><small>Nur eigene Firmware im vertrauten Netzwerk installieren. Während des Updates die Stromversorgung nicht trennen. Das Gerät startet danach neu.</small></p>
+<button>Update installieren</button></form></section></html>)HTML";
   server.send(200,"text/html; charset=utf-8",html);
 }
 void update(bool wifi) {
@@ -97,8 +115,8 @@ void update(bool wifi) {
       return true;
     };
     if (!field("day",next.day)||!field("night",next.night)||!field("start",next.start)||
-        !field("end",next.end)||!next.valid())
-      return server.send(400,"text/plain","Helligkeit 1-255. Tag muss vor Nacht beginnen (0-23 Uhr).");
+        !field("end",next.end)||!field("interval",next.interval)||!next.valid())
+      return server.send(400,"text/plain","Helligkeit 1-255. Tag muss vor Nacht beginnen (0-23 Uhr). VRR-Intervall 10-60 Sekunden in 5er-Schritten.");
   }
   if (!save(next)) return server.send(500,"text/plain","Speichern fehlgeschlagen");
   if (wifi) {
@@ -116,11 +134,16 @@ void stopAP() {
 }
 } // namespace
 
+uint32_t intervalMs() { return pollMs.load(); }
+
 void begin() {
   writable=store.begin("heheinfo",false);
-  Options saved;
-  if (writable && store.isKey("options1") &&
-      store.getBytes("options1",&saved,sizeof saved)==sizeof saved && saved.valid()) current=saved;
+  uint8_t bytes[sizeof(Options)];
+  if (writable && store.isKey("options1")) {
+    size_t size=store.getBytes("options1",bytes,sizeof bytes);
+    if (!restoreOptions(current,bytes,size)) Serial.println("NVS: Ungueltige Einstellungen");
+  }
+  pollMs.store(current.interval*1000u);
   if (*current.ssid) Serial.println("WLAN: NVS geladen");
   if (!*current.ssid && current.wifi(*INITIAL_SSID?INITIAL_SSID:HEHE_SSID,
                                    *INITIAL_SSID?INITIAL_PASSWORD:HEHE_WIFI_PASSWORD)) {
@@ -134,6 +157,10 @@ void begin() {
     WiFi.begin(current.ssid,current.password);
     retry=millis();
   }
+#if !HEHE_DEMO
+  stationWeb::begin(server,store,token,auth);
+#endif
+  webOta::attach(server,code,token,restartAt);
   server.on("/",HTTP_GET,page);
   server.on("/display",HTTP_POST,[]{update(false);});
   server.on("/wifi",HTTP_POST,[]{update(true);});
@@ -164,7 +191,10 @@ bool tick() {
     server.stop();
     serving=false;
   }
-  if (serving && !restartAt) server.handleClient();
+  if (serving && !restartAt) {
+    server.handleClient();
+    webOta::cleanup();
+  }
   bool result=changed;
   changed=false;
   return result;
@@ -218,11 +248,11 @@ bool tap(int x,int y) {
       if (save(draft)) closeMenu();
       else message="Speicherfehler";
     }
-  } else if (y>=50 && y<258 && x>=272 && (x<336 || x>=408)) {
-    int row=(y-50)/52;
-    uint8_t *values[]={&draft.day,&draft.night,&draft.start,&draft.end};
-    int low[]={1,1,0,draft.start+1}, high[]={255,255,draft.end-1,23};
-    int step=(x<336?-1:1)*(row<2?10:1);
+  } else if (y>=48 && y<263 && x>=272 && (x<336 || x>=408)) {
+    int row=(y-48)/43;
+    uint8_t *values[]={&draft.day,&draft.night,&draft.start,&draft.end,&draft.interval};
+    int low[]={1,1,0,draft.start+1,10}, high[]={255,255,draft.end-1,23,60};
+    int step=(x<336?-1:1)*(row<2?10:row==4?5:1);
     *values[row]=constrain(int(*values[row])+step,low[row],high[row]);
   }
   return true;
@@ -252,10 +282,10 @@ void draw() {
     lcd.drawString("Setup-Netz nutzt dasselbe Passwort wie der Web-Login.",12,235,2);
     button(8,270,464,ap?"Setup-Netz ausschalten":"Setup-Netz einschalten");
   } else {
-    const char *labels[]={"Helligkeit Tag","Helligkeit Nacht","Tag ab (Uhr)","Nacht ab (Uhr)"};
-    int values[]={draft.day,draft.night,draft.start,draft.end};
-    for (int i=0;i<4;i++) {
-      int y=54+i*52;
+    const char *labels[]={"Helligkeit Tag","Helligkeit Nacht","Tag ab (Uhr)","Nacht ab (Uhr)","VRR-Intervall (s)"};
+    int values[]={draft.day,draft.night,draft.start,draft.end,draft.interval};
+    for (int i=0;i<5;i++) {
+      int y=49+i*43;
       lcd.drawString(labels[i],12,y+8,4);
       button(274,y,60,"-");
       lcd.drawCentreString(String(values[i]),371,y+8,4);
