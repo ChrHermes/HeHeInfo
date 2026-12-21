@@ -151,7 +151,24 @@ int main() {
   demo(boards,now);
   Navigation nav;
   auto &screen=panel::strip;
-  auto draw=[&](){render(nav,boards,now,"DEMO  |  ~ Plan");};
+  char age[32];
+  boards[0].received=now-32;
+  boards[1].received=now-7;
+  updateStatus(age,nav,boards,now,true);
+  assert(!strcmp(age,"vor 7 s aktualisiert"));
+  nav.page=Page::Detail;
+  updateStatus(age,nav,boards,now,true);
+  assert(!strcmp(age,"vor 32 s aktualisiert"));
+  updateStatus(age,nav,boards,now,false);
+  assert(!strcmp(age,"Offline | vor 32 s"));
+  boards[0].failed=true;
+  updateStatus(age,nav,boards,now,true);
+  assert(!strcmp(age,"VRR-Fehler | vor 32 s"));
+  demo(boards,now);
+  nav.page=Page::Overview;
+  updateStatus(age,nav,boards,now,true);
+  assert(!strcmp(age,"gerade aktualisiert"));
+  auto draw=[&](){render(nav,boards,now,"DEMO");};
   draw();draw();
   assert(screen.pushes==9);
   screen.save(".build/overview.ppm");
@@ -191,5 +208,7 @@ int main() {
   stations[0]=defaults[0];
   draw();
   assert(!memcmp(overview,screen.screen,sizeof overview));
+  render(nav,boards,now,"vor 32 s aktualisiert");
+  screen.save(".build/age.ppm");
   puts("OK: VRR, Haltestellen, Favoriten, Zeit, Navigation, Rendering");
 }

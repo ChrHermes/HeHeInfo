@@ -1,4 +1,5 @@
 #include "net/web_ota.h"
+#include "net/web_auth.h"
 #include "ota_image.h"
 #include <atomic>
 #include <esp_ota_ops.h>
@@ -69,7 +70,7 @@ void cleanup() {
 void attach(WebServer &server,const String &password,const String &token,uint32_t &restartAt) {
   auto authorized=[&]() {
     return password.length() && token.length() && server.arg("token")==token &&
-           server.authenticate("admin",password.c_str());
+           webAuth::authorized(server,password);
   };
   server.on("/firmware",HTTP_POST,[&,authorized]() {
     server.sendHeader("Cache-Control","no-store");

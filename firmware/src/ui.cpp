@@ -71,6 +71,31 @@ void paint(int index,const Band &b) {
 }
 }
 
+void updateStatus(char (&text)[32],const Navigation &nav,const Board *boards,time_t now,bool online) {
+  const Board &a=boards[nav.page==Page::Detail?nav.station:0];
+  const Board &b=nav.page==Page::Detail?a:boards[1];
+  time_t last=a.received>b.received?a.received:b.received;
+  const char *warning=!online?"Offline":a.stale(now)||b.stale(now)?"Daten alt":
+                      a.failed||b.failed?"VRR-Fehler":nullptr;
+  if (!last || now<last) {
+    strcpy(text,!online?"WLAN offline":warning?warning:"VRR ...");
+    return;
+  }
+  unsigned long seconds=now-last;
+  if (!warning) {
+    if (!seconds) strcpy(text,"gerade aktualisiert");
+    else snprintf(text,sizeof text,"vor %lu s aktualisiert",seconds);
+  } else if (seconds<1000) {
+    snprintf(text,sizeof text,"%s | vor %lu s",warning,seconds);
+  } else {
+    tm local{};
+    localtime_r(&last,&local);
+    char stamp[9];
+    strftime(stamp,sizeof stamp,"%H:%M:%S",&local);
+    snprintf(text,sizeof text,"%s | %s",warning,stamp);
+  }
+}
+
 void invalidateDisplay() {
   for (auto &row:previous) row.height=0;
 }

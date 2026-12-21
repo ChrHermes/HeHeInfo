@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from wifi_env import generate
+from wifi_env import generate, superadmin
 
 
 class WifiEnvTest(unittest.TestCase):
@@ -24,6 +24,24 @@ class WifiEnvTest(unittest.TestCase):
     def test_quoted_and_special(self):
         self.path.write_text("# Kommentar\nWIFI_SSID=' Büro #2 '\nWIFI_PASSWORD=a=b#$%\\c!\n")
         self.assertEqual(self.values(), [" Büro #2 ".encode(), b"a=b#$%\\c!"])
+
+    def test_superadmin(self):
+        salt = bytes(range(16))
+        self.assertEqual(superadmin(None, salt), b"")
+        self.path.write_text("SUPERADMIN_PASSWORD=\n")
+        self.assertEqual(superadmin(self.path, salt), b"")
+        self.path.write_text("SUPERADMIN_PASSWORD='a:b#12345678'\n")
+        key = superadmin(self.path, salt)
+        self.assertEqual(len(key), 48)
+        self.assertEqual(key[:16], salt)
+        self.assertNotIn(b"a:b#12345678", key)
+        self.assertNotEqual(key[16:], superadmin(self.path, salt[::-1])[16:])
+        self.path.write_text("SUPERADMIN_PASSWORD=test1234")
+        self.assertEqual(len(superadmin(self.path, salt)), 48)
+        for bad in ["x"*97, "ä"*12]:
+            self.path.write_text("SUPERADMIN_PASSWORD="+bad)
+            with self.assertRaises(ValueError):
+                superadmin(self.path, salt)
 
     def test_boundaries(self):
         self.path.write_text("WIFI_SSID=" + "ü"*16 + "\nWIFI_PASSWORD=" + "x"*63)

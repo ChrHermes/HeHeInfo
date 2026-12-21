@@ -87,7 +87,9 @@ static bool request(const Station *stop,Board &out,Choices *choices=nullptr) {
   return ok;
 }
 bool fetchBoard(const Station &stop,Board &out) {
-  return request(&stop,out);
+  if (!request(&stop,out)) return false;
+  out.received=time(nullptr); // Timestamp the completed, validated response.
+  return true;
 }
 void processLookup() {
   if (lookup.state.load()!=Lookup::Requested) return;

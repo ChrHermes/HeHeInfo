@@ -9,6 +9,7 @@
 #include "ui.h"
 #include "panel.h"
 #include "net/web_ota.h"
+#include "net/web_auth.h"
 #include "net/station_web.h"
 #include "ota_image.h"
 
@@ -47,7 +48,7 @@ bool auth() {
   server.sendHeader("Cache-Control","no-store");
   server.sendHeader("X-Frame-Options","DENY");
   server.sendHeader("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
-  if (server.authenticate("admin",code.c_str())) return true;
+  if (webAuth::authorized(server,code)) return true;
   server.requestAuthentication();
   return false;
 }
@@ -138,6 +139,7 @@ uint32_t intervalMs() { return pollMs.load(); }
 
 void begin() {
   writable=store.begin("heheinfo",false);
+  webAuth::begin(store);
   uint8_t bytes[sizeof(Options)];
   if (writable && store.isKey("options1")) {
     size_t size=store.getBytes("options1",bytes,sizeof bytes);

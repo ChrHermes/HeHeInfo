@@ -41,6 +41,7 @@ Die Demo und das Liveprofil verwenden dieselben Einstellungen. Vor dem Bauen im 
 ```dotenv
 WIFI_SSID="Mein WLAN"
 WIFI_PASSWORD="Mein WLAN-Passwort"
+SUPERADMIN_PASSWORD=
 ```
 
 Der ESP32 verwendet 2,4 GHz. Die SSID darf 1–32 UTF-8-Bytes und das Passwort 8–63 Bytes enthalten. Für ein offenes Netz das Passwort leer lassen. Einfache oder doppelte Anführungszeichen außen sind optional. Leerzeichen am Rand bleiben innerhalb der Anführungszeichen erhalten. Zeichen wie `#`, `$`, `=` und Backslashes werden im Wert wörtlich übernommen. Kommentare auf eigene Zeilen schreiben.
@@ -54,6 +55,10 @@ PlatformIO liest die Datei bei jedem Build über `scripts/wifi_env.py`. Der ESP3
 Unten rechts auf **Menü** tippen. Mit **−** und **+** die Helligkeit für Tag und Nacht (1–255) und die Startstunden einstellen. Unter **VRR-Intervall (s)** lässt sich die Aktualisierung pro Station in 5-Sekunden-Schritten von 10 bis 60 Sekunden einstellen. Im Browser steht die Option unter **Anzeige → VRR-Aktualisierung**. Änderungen gelten nach dem Speichern ohne Neustart und bleiben beim Ausschalten erhalten. Der Tag beginnt vor der Nacht. **Speichern** übernimmt die Werte dauerhaft. **Abbruch** oder zwei Minuten ohne Berührung verwerfen offene Änderungen. Im Demomodus gilt die simulierte Uhrzeit.
 
 Unter **Menü → WLAN / Web** stehen IP-Adresse und Web-Passwort. Im selben Netzwerk [heheinfo.local](http://heheinfo.local/) oder die angezeigte IP per HTTP öffnen. Benutzername ist `admin`. Das zufällige Web-Passwort wechselt nach jedem Neustart. Die Webseite zeigt das gespeicherte WLAN ohne dessen Passwort. Anzeige und WLAN lassen sich unabhängig speichern. Beim WLAN-Wechsel startet das Gerät neu.
+
+Optional gibt es einen zweiten Web-Login mit dem Benutzernamen `superadmin`. Dafür in der lokalen `.env` ein eigenes, zufälliges `SUPERADMIN_PASSWORD` mit 1 bis 96 druckbaren ASCII-Zeichen eintragen. Das Passwort bleibt nach Neustarts gleich und erscheint nicht auf dem Display. Beide Konten haben dieselben Rechte einschließlich Firmware-Updates. Der Zugang zum Setup-WLAN verwendet weiterhin nur das wechselnde Display-Passwort.
+
+Die Profile `e32r40t` und `e32r40t-demo` übernehmen den Passwort-Prüfwert beim Start in den NVS. Für Änderungen neu bauen und installieren. Bei leerem oder fehlendem Eintrag deaktivieren diese Profile den Zugang. Das Profil `e32r40t-ota` erhält den vorhandenen Prüfwert. Das Web-Login verwendet HTTP Basic ohne Verschlüsselung. Verwende ein eigenes Passwort und nur ein vertrauenswürdiges Netz.
 
 Falls der Controller im LAN nicht erreichbar ist, **Setup-Netz einschalten** antippen. Mit **HeHeInfo-Setup** und dem angezeigten Web-Passwort verbinden. Bei der Meldung „Kein Internet“ verbunden bleiben. [192.168.4.1](http://192.168.4.1/) aufrufen und mit `admin` und demselben Passwort anmelden. Das Setup-Netz endet nach zehn Minuten, beim Neustart oder durch manuelles Ausschalten. Bei fehlerhaften WLAN-Daten darüber erneut einrichten.
 
@@ -100,7 +105,7 @@ pio run -d firmware -e e32r40t-ota
 2. Unter **Firmware-Update** die Datei `firmware/.pio/build/e32r40t-ota/firmware.bin` auswählen. Auf dem Mac blendet **⌘ + Umschalt + .** versteckte Ordner ein.
 3. **Update installieren** drücken und die Stromversorgung bis zum Neustart angeschlossen lassen. Danach die Seite neu laden und das neue Web-Passwort vom Display verwenden.
 
-Das Profil `e32r40t-ota` ignoriert `.env` und `heheinfo.local.h`. Es nutzt das gespeicherte WLAN und die Anzeigeeinstellungen aus NVS. ArduinoOTA per Kommandozeile ist in diesem Profil abgeschaltet. Für eine geänderte Partitionstabelle ist USB erforderlich.
+Das Profil `e32r40t-ota` ignoriert `.env` und `heheinfo.local.h`. Es nutzt das gespeicherte WLAN, den optionalen Superadmin-Prüfwert und die Anzeigeeinstellungen aus NVS. ArduinoOTA per Kommandozeile ist in diesem Profil abgeschaltet. Für eine geänderte Partitionstabelle ist USB erforderlich.
 
 Der Upload schreibt in den inaktiven App-Slot. Erst nach Prüfung der HeHeInfo-Kennung und des ESP32-Images wird der neue Slot für den Start ausgewählt. Die Kennung schützt vor Verwechslungen und ist keine Signatur. Nur eigene, vertrauenswürdige Firmware verwenden. Das Webupdate verwendet HTTP im lokalen Netz. Bei Startproblemen nach einem Update kann eine erneute USB-Installation nötig sein.
 
@@ -129,7 +134,7 @@ Die Abfrage lässt beide Richtungen zu und fordert mit inclMOT_2 je 20 Ereigniss
 
 - Die Anzeige rundet auf volle Minuten auf. Eine Tilde markiert reine Sollzeiten. Abgefahrene Einträge verschwinden lokal.
 - Erkannte Ausfälle erscheinen zur Sollzeit mit „Ausfall“. Die Zeile ersetzt die Minutenangabe.
-- Das Gerät fragt jede Station standardmäßig alle 10 Sekunden ab. Es verarbeitet die beiden Anfragen nacheinander. Bei langsamer Verbindung kann der Abstand größer werden. Fehler lassen die letzte gültige Liste erhalten. Nach 90 Sekunden werden die Zeiten ausgeblendet. Der Datenstand bezieht sich auf den letzten erfolgreichen Abruf.
+- Das Gerät fragt jede Station standardmäßig alle 10 Sekunden ab. Es verarbeitet die beiden Anfragen nacheinander. Bei langsamer Verbindung kann der Abstand größer werden. Fehler lassen die letzte gültige Liste erhalten. Nach 90 Sekunden werden die Zeiten ausgeblendet. Die Fußzeile zeigt die Sekunden seit dem letzten erfolgreichen Abruf, etwa „vor 32 s aktualisiert“. Die Übersicht verwendet den jüngsten Erfolg einer der beiden Stationen, die Detailansicht nur den der gewählten Haltestelle. Bei Fehlern bleibt eine Warnung sichtbar.
 - Nach dem Start wartet HTTPS auf eine plausible Systemzeit. Nach der WLAN-Verbindung liefern der NTP-Pool (`pool.ntp.org`, `0.pool.ntp.org`, `1.pool.ntp.org`) und die POSIX-Regel für Europe/Berlin die Ortszeit inklusive Sommerzeit. Für die Abfahrten rechnet die Firmware in UTC.
 
 ## Aufbau und Tests
@@ -156,4 +161,4 @@ Nach dem Demo-Build mit einem C++14-Compiler testen.
 python3 scripts/check_vrr.py
 ```
 
-Der erste Befehl läuft offline und schreibt vier PPM-Bilder nach `.build/`. Er prüft unter anderem die Referenzdaten, große irrelevante JSON-Felder, Prognosen, Ausfälle, Alterung, die 30-Sekunden-Grenze über einen millis-Überlauf und den pixelgleichen Rückweg aus beiden Ansichten. Der zweite Befehl benötigt Internet. Der ESP32 hat im Liveprofil beide Stationen in drei aufeinanderfolgenden Abrufzyklen erfolgreich aktualisiert. Dieser Gerätetest bezog sich auf die vorherige Firmware mit festen Haltestellen. Die neuen Web-Einstellungen, OTA und die einstellbaren Intervalle sind auf dem ESP32 noch ungetestet.
+Der erste Befehl läuft offline und schreibt fünf PPM-Bilder nach `.build/`. Er prüft unter anderem die Referenzdaten, große irrelevante JSON-Felder, Prognosen, Ausfälle, Alterung, die 30-Sekunden-Grenze über einen millis-Überlauf und den pixelgleichen Rückweg aus beiden Ansichten. Der zweite Befehl benötigt Internet. Der ESP32 hat im Liveprofil beide Stationen in drei aufeinanderfolgenden Abrufzyklen erfolgreich aktualisiert. Die aktualisierte Live-Firmware hat das gespeicherte WLAN übernommen und beide Standardstationen im 10-Sekunden-Takt abgerufen. Der Web-Login ist erreichbar. Die Bedienung der neuen Einstellungen, die Sichtprüfung der Fußzeile am Panel und die OTA-Installation stehen noch aus.
