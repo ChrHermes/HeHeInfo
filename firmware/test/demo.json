@@ -1,0 +1,50 @@
+{
+  "stopEvents": [
+    {
+      "transportation": {
+        "disassembledName": "U72",
+        "destination": {
+          "name": "Ratingen Mitte"
+        }
+      },
+      "departureTimePlanned": "2026-12-21T17:43:00Z",
+      "departureTimeEstimated": "2026-12-21T17:44:00Z"
+    },
+    {
+      "transportation": {
+        "disassembledName": "835",
+        "destination": {
+          "name": "Holthausen"
+        }
+      },
+      "departureTimePlanned": "2026-12-21T17:45Z"
+    },
+    {
+      "transportation": {
+        "disassembledName": "U73",
+        "destination": {
+          "name": "D-Gerresheim S"
+        }
+      },
+      "departureTimePlanned": "2026-12-21T17:47Z"
+    },
+    {
+      "transportation": {
+        "disassembledName": "U71",
+        "destination": {
+          "name": "D-Rath S"
+        }
+      },
+      "departureTimePlanned": "2026-12-21T17:50Z"
+    },
+    {
+      "transportation": {
+        "disassembledName": "U83",
+        "destination": {
+          "name": "Gerresh. Krhs."
+        }
+      },
+      "departureTimePlanned": "2026-12-21T17:56Z"
+    }
+  ]
+}

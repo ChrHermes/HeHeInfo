@@ -1,0 +1,29 @@
+# Lokale Zugangsdaten und generierte WLAN-Konfiguration
+.env
+.env.*
+!.env.example
+/firmware/include/heheinfo.local.h
+wifi_seed.h
+
+# PlatformIO, lokale Builds und Flash-Sicherungen
+.pio/
+.build/
+*.bin
+*.elf
+*.map
+*.part
+*.log
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Entwicklungsumgebung und macOS
+.vscode/
+.idea/
+.DS_Store
+
+# Lokales Referenzarchiv
+/Rheinbahn_Abfahrtsmonitor.zip

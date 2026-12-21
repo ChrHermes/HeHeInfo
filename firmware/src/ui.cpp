@@ -1,0 +1,126 @@
+#include "ui.h"
+#include "panel.h"
+using panel::strip;
+
+namespace {
+constexpr uint16_t amber=0xFC66, dim=0x92A2;
+struct Band {
+  char left[96],middle[96],right[32];
+  int y,height;
+  enum Style { Title, Back, Train, Footer } style;
+};
+Band previous[9];
+
+// Convert UTF-8 to the GLCD font's original CP437 glyph indices.
+uint8_t glyph(const char *&s) {
+  uint8_t c=*s++;
+  if (c<128) return c;
+  if (c==0xc3 && *s) {
+    switch (uint8_t(*s++)) {
+      case 0xa4:return 132; case 0xb6:return 148; case 0xbc:return 129;
+      case 0x84:return 142; case 0x96:return 153; case 0x9c:return 154;
+      case 0x9f:return 224;
+    }
+  }
+  while ((uint8_t(*s)&0xc0)==0x80) ++s;
+  return '?';
+}
+
+void dots(const char *s,int x,int cy,int width,int scale,uint16_t color,bool right=false) {
+  uint8_t codes[48];
+  int count=0;
+  while (*s && count<48) codes[count++]=glyph(s);
+  int pitchY=3;
+  if (count*6*scale>width) scale=2;
+  if (count*6*scale>width) {
+    count=width/(6*scale);
+    if (count>=2) codes[count-1]=codes[count-2]='.';
+  }
+  if (right) x+=width-count*6*scale;
+  for (int i=0;i<count;++i,x+=6*scale)
+    for (int col=0;col<5;++col) {
+      uint8_t bits=font[5*codes[i]+col];
+      for (int row=0;row<8;++row)
+        if (bits & (1<<row))
+          strip.fillRect(x+col*scale,cy+(row-4)*pitchY,scale-1,pitchY-1,color);
+    }
+}
+
+void paint(int index,const Band &b) {
+  if (!memcmp(&b,&previous[index],sizeof b)) return;
+  previous[index]=b;
+  strip.fillSprite(TFT_BLACK);
+  int cy=b.height/2+1;
+  if (b.style==Band::Train) {
+    dots(b.left,9,cy,62,3,amber);
+    dots(b.middle,78,cy,304,3,amber);
+    dots(b.right,386,cy,86,3,amber,true);
+  } else {
+    bool footer=b.style==Band::Footer, back=b.style==Band::Back;
+    strip.drawFastHLine(8,footer?0:b.height-1,464,dim);
+    dots(b.left,10,cy,back?356:360,footer?3:2,amber);
+    if (back) strip.drawRoundRect(375,4,99,39,5,amber);
+    if (footer) {
+      dots(b.right,110,cy,264,2,amber,true);
+      strip.drawRoundRect(386,3,88,28,5,amber);
+      dots("Menü",406,cy,62,2,amber);
+    } else dots(b.right,back?379:100,cy,back?86:370,2,amber,true);
+  }
+  strip.pushSprite(0,b.y,0,0,480,b.height);
+}
+}
+
+void invalidateDisplay() {
+  for (auto &row:previous) row.height=0;
+}
+
+void render(const Navigation &nav,const Board *boards,time_t now,const char *status) {
+  bool detail=nav.page==Page::Detail;
+  // Detail spans seven bands. Its last row also covers overview band 7.
+  static Page lastPage=Page::Overview;
+  if (nav.page!=lastPage) {
+    for (int i=0;i<8;++i) previous[i].height=0;
+    lastPage=nav.page;
+  }
+  int slot=0;
+  for (int k=0;k<(detail?1:2);++k) {
+    int s=detail?nav.station:k;
+    const Board &board=boards[s];
+    Band header{};
+    header.y=k*144;
+    header.height=detail?48:30;
+    header.style=detail?Band::Back:Band::Title;
+    snprintf(header.left,sizeof header.left,"%s",stations[s].title);
+    strcpy(header.right,detail?"<Zurück":board.stale(now)?"ALT":board.failed?"Fehler":"Min >");
+    paint(slot++,header);
+    for (int i=0;i<(detail?6:3);++i) {
+      Band row{};
+      row.style=Band::Train;
+      row.height=detail?40:38;
+      row.y=header.y+header.height+i*row.height;
+      if (auto d=board.visible(i,now)) {
+        strcpy(row.left,d->line);
+        const char *dest=d->destination;
+        if (!strncmp(dest,"D-",2)) dest+=2;
+        snprintf(row.middle,sizeof row.middle,"%s",dest);
+        if (d->cancelled) strcpy(row.right,"Ausfall");
+        else if (d->minutes(now)==0) strcpy(row.right,"jetzt");
+        else snprintf(row.right,sizeof row.right,"%s%d",d->predicted?"":"~",d->minutes(now));
+      } else if (!i) {
+        strcpy(row.middle,board.stale(now)?"Daten veraltet":board.received?"Keine Abfahrten":
+               board.failed?"VRR-Fehler":"Warte auf Daten");
+      }
+      paint(slot++,row);
+    }
+  }
+  Band footer{};
+  footer.style=Band::Footer;
+  footer.y=288;
+  footer.height=32;
+  tm local{};
+  if (now>=1700000000 && localtime_r(&now,&local))
+    strftime(footer.left,sizeof footer.left,"%H:%M",&local);
+  else strcpy(footer.left,"--:--");
+  snprintf(footer.right,sizeof footer.right,"%s",status);
+  paint(8,footer);
+}
