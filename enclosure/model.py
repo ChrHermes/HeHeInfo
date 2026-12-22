@@ -6,7 +6,9 @@ W,H,D=136,84,65
 angle=20
 s,c=sin(radians(angle)),cos(radians(angle))
 wall,seam=2.6,16
-insert=4.1  # Kernloch für M3, AD 4.6, L 5.7
+# DJ28 R5, M3 × 4 × 5 (Länge 4 mm, Außendurchmesser 5 mm)
+insert,depth,mouth,lead=4.65,5.2,5.30,.4
+board_radius=3.65
 usb=1       # +1 rechts, -1 links (von vorne)
 seat=7.4    # PCB-Vorderseite. Glas bei 3.35
 board=[(x,y) for x in (-52.055,52.055) for y in (-26.64,26.64)]
@@ -38,10 +40,10 @@ front=front.cut(opening)
 front=front.cut(box(54 if usb==1 else -74,-11,5,20,22,14))
 def boss(body,x,y,end,r):
     body=body.fuse(cyl(x,y,2,r,end-2))
-    body=body.cut(cyl(x,y,end-6.35,insert/2,6.6))
-    return body.cut(Part.makeCone(insert/2,insert/2+.4,.4,V(x,y,end-.4)))
+    body=body.cut(cyl(x,y,end-depth,insert/2,depth+.2))
+    return body.cut(Part.makeCone(insert/2,mouth/2,lead,V(x,y,end-lead)))
 for x,y in board:
-    front=boss(front,x,y,seat,3.55)
+    front=boss(front,x,y,seat,board_radius)
 for x,y in case:
     front=boss(front,x,y,seam,4.85)
 # Seitliche Führungen und Anschläge, 0.35 mm Luft zur Rückschale
@@ -79,6 +81,10 @@ for envelope in [box(-55.555,-30.44,seat+.001,111.11,60.88,1.6),
         overlap=a.common(envelope)
         assert overlap.Volume<.001,overlap.BoundBox
 save(front,'Front')
+# USB-Seite und kompakter Ausschnitt mit beiden Domhöhen
+probe=front.common(box(47 if usb==1 else -68,-33,0,21,66,19))
+save(probe,'USB-Probe')
+save(probe.common(box(-70,-33,0,140,11,19)), 'Gewindeprobe')
 def stylus(shell):
     # DeskJockey R2, X vom rechten Rand, Y von der Rückwand, Z ab Schaftmitte.
     edge=W/2
