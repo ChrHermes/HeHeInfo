@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "panel.h"
 using panel::strip;
+Station stations[2]={defaults[0],defaults[1]};
 
 namespace {
 constexpr uint16_t amber=0xFC66, dim=0x92A2;
@@ -19,31 +20,38 @@ uint8_t glyph(const char *&s) {
     switch (uint8_t(*s++)) {
       case 0xa4:return 132; case 0xb6:return 148; case 0xbc:return 129;
       case 0x84:return 142; case 0x96:return 153; case 0x9c:return 154;
-      case 0x9f:return 224;
+      case 0x9f:return 225;
     }
   }
   while ((uint8_t(*s)&0xc0)==0x80) ++s;
   return '?';
 }
 
-void dots(const char *s,int x,int cy,int width,int scale,uint16_t color,bool right=false) {
+constexpr char heart[]="\x03"; // Filled CP437 heart
+// The built-in beta has a middle bar that closes both counters.
+constexpr uint8_t sharpS[]={0x7e,0x01,0x49,0x49,0x36};
+
+void dots(const char *s,int x,int cy,int width,uint16_t color,bool right=false,bool bold=false) {
   uint8_t codes[48];
   int count=0;
   while (*s && count<48) codes[count++]=glyph(s);
-  int pitchY=3;
-  if (count*6*scale>width) scale=2;
-  if (count*6*scale>width) {
-    count=width/(6*scale);
+  constexpr int scale=2, pitch=6*scale;
+  if (count*pitch>width) {
+    count=width/pitch;
     if (count>=2) codes[count-1]=codes[count-2]='.';
   }
-  if (right) x+=width-count*6*scale;
-  for (int i=0;i<count;++i,x+=6*scale)
+  if (right) x+=width-count*pitch;
+  for (int i=0;i<count;++i,x+=pitch)
     for (int col=0;col<5;++col) {
-      uint8_t bits=font[5*codes[i]+col];
+      uint8_t bits=codes[i]==225?sharpS[col]:font[5*codes[i]+col];
       for (int row=0;row<8;++row)
         if (bits & (1<<row))
-          strip.fillRect(x+col*scale,cy+(row-4)*pitchY,scale-1,pitchY-1,color);
+          strip.fillRect(x+col*scale,cy+(row-4)*scale,scale+int(bold),scale,color);
     }
+}
+
+const char *shortDestination(const char *dest) {
+  return !strncmp(dest,"D-",2)?dest+2:dest;
 }
 
 void paint(int index,const Band &b) {
@@ -52,22 +60,39 @@ void paint(int index,const Band &b) {
   strip.fillSprite(TFT_BLACK);
   int cy=b.height/2+1;
   if (b.style==Band::Train) {
-    dots(b.left,9,cy,62,3,amber);
-    dots(b.middle,78,cy,304,3,amber);
-    dots(b.right,386,cy,86,3,amber,true);
+    dots(b.left,9,cy,62,amber);
+    dots(b.middle,78,cy,304,amber);
+    dots(b.right,386,cy,86,amber,true);
   } else {
     bool footer=b.style==Band::Footer, back=b.style==Band::Back;
     strip.drawFastHLine(8,footer?0:b.height-1,464,dim);
-    dots(b.left,10,cy,back?356:360,footer?3:2,amber);
+    dots(b.left,10,cy,back?356:360,amber,false,!footer);
     if (back) strip.drawRoundRect(375,4,99,39,5,amber);
     if (footer) {
-      dots(b.right,110,cy,264,2,amber,true);
+      dots(b.right,110,cy,264,!strncmp(b.right,"Stand ",6)?dim:amber,true);
       strip.drawRoundRect(386,3,88,28,5,amber);
-      dots("Menü",406,cy,62,2,amber);
-    } else dots(b.right,back?379:100,cy,back?86:370,2,amber,true);
+      dots("Menü",406,cy,62,amber);
+    } else dots(b.right,back?379:100,cy,back?86:370,amber,true);
   }
   strip.pushSprite(0,b.y,0,0,480,b.height);
 }
+}
+
+void updateStatus(char (&text)[32],const Navigation &nav,const Board *boards,time_t now,bool online) {
+  const Board &a=boards[nav.page==Page::Detail?nav.station:0];
+  const Board &b=nav.page==Page::Detail?a:boards[1];
+  time_t last=a.received>b.received?a.received:b.received;
+  const char *warning=!online?"Offline":a.stale(now)||b.stale(now)?"Daten alt":
+                      a.failed||b.failed?"VRR-Fehler":nullptr;
+  if (!last || now<last) {
+    strcpy(text,!online?"WLAN offline":warning?warning:"VRR ...");
+    return;
+  }
+  tm local{};
+  localtime_r(&last,&local);
+  char stamp[6];
+  strftime(stamp,sizeof stamp,"%H:%M",&local);
+  snprintf(text,sizeof text,"%s %s",warning?warning:"Stand",stamp);
 }
 
 void invalidateDisplay() {
@@ -90,7 +115,9 @@ void render(const Navigation &nav,const Board *boards,time_t now,const char *sta
     header.y=k*144;
     header.height=detail?48:30;
     header.style=detail?Band::Back:Band::Title;
-    snprintf(header.left,sizeof header.left,"%s",stations[s].title);
+    const char *title=stations[s].title;
+    if (!strncmp(title,"Düsseldorf, ",strlen("Düsseldorf, "))) title+=strlen("Düsseldorf, ");
+    snprintf(header.left,sizeof header.left,"%s",title);
     strcpy(header.right,detail?"<Zurück":board.stale(now)?"ALT":board.failed?"Fehler":"Min >");
     paint(slot++,header);
     for (int i=0;i<(detail?6:3);++i) {
@@ -98,15 +125,19 @@ void render(const Navigation &nav,const Board *boards,time_t now,const char *sta
       row.style=Band::Train;
       row.height=detail?40:38;
       row.y=header.y+header.height+i*row.height;
-      if (auto d=board.visible(i,now)) {
-        strcpy(row.left,d->line);
-        const char *dest=d->destination;
-        if (!strncmp(dest,"D-",2)) dest+=2;
-        snprintf(row.middle,sizeof row.middle,"%s",dest);
+      const Route &fav=stations[s].favorite;
+      bool pinned=!i && *fav.line;
+      if (auto d=board.visible(i,now,&fav)) {
+        snprintf(row.left,sizeof row.left,"%s%s",pinned?heart:"",d->line);
+        snprintf(row.middle,sizeof row.middle,"%s",shortDestination(d->destination));
         if (d->cancelled) strcpy(row.right,"Ausfall");
-        else if (d->minutes(now)==0) strcpy(row.right,"jetzt");
+        else if (d->minutes(now)==0) strcpy(row.right,"sofort");
         else snprintf(row.right,sizeof row.right,"%s%d",d->predicted?"":"~",d->minutes(now));
-      } else if (!i) {
+      } else if (pinned) {
+        snprintf(row.left,sizeof row.left,"%s%s",heart,fav.line);
+        snprintf(row.middle,sizeof row.middle,"%s",shortDestination(fav.destination));
+        strcpy(row.right,"-");
+      } else if (!i || (i==1 && *fav.line && !board.visible(0,now,&fav))) {
         strcpy(row.middle,board.stale(now)?"Daten veraltet":board.received?"Keine Abfahrten":
                board.failed?"VRR-Fehler":"Warte auf Daten");
       }
@@ -119,8 +150,8 @@ void render(const Navigation &nav,const Board *boards,time_t now,const char *sta
   footer.height=32;
   tm local{};
   if (now>=1700000000 && localtime_r(&now,&local))
-    strftime(footer.left,sizeof footer.left,"%H:%M",&local);
-  else strcpy(footer.left,"--:--");
+    strftime(footer.left,sizeof footer.left,"%H:%M:%S",&local);
+  else strcpy(footer.left,"--:--:--");
   snprintf(footer.right,sizeof footer.right,"%s",status);
   paint(8,footer);
 }

@@ -1,12 +1,10 @@
 #pragma once
-#include <stdint.h>
+#include <time.h>
 namespace heheinfo {
-// Static views have no periodic refresh. Clock-driven views update at most 1 Hz.
+// A data refresh between ticks must not delay the next displayed second.
 struct RenderClock {
-  uint32_t last = 0;
-  bool due(uint32_t now, bool invalidated, bool clockVisible) const {
-    return invalidated || (clockVisible && uint32_t(now - last) >= 1000);
-  }
-  void committed(uint32_t now) { last = now; }
+  time_t last = 0;
+  bool due(time_t now, bool invalidated) const { return invalidated || now!=last; }
+  void committed(time_t now) { last = now; }
 };
 }

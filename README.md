@@ -41,23 +41,48 @@ Die Demo und das Liveprofil verwenden dieselben Einstellungen. Vor dem Bauen im 
 ```dotenv
 WIFI_SSID="Mein WLAN"
 WIFI_PASSWORD="Mein WLAN-Passwort"
+SECONDARY_WIFI_SSID=
+SECONDARY_WIFI_PASSWORD=
+SUPERADMIN_PASSWORD=
 ```
 
 Der ESP32 verwendet 2,4 GHz. Die SSID darf 1–32 UTF-8-Bytes und das Passwort 8–63 Bytes enthalten. Für ein offenes Netz das Passwort leer lassen. Einfache oder doppelte Anführungszeichen außen sind optional. Leerzeichen am Rand bleiben innerhalb der Anführungszeichen erhalten. Zeichen wie `#`, `$`, `=` und Backslashes werden im Wert wörtlich übernommen. Kommentare auf eigene Zeilen schreiben.
 
-PlatformIO liest die Datei bei jedem Build über `scripts/wifi_env.py`. Der ESP32 speichert die eingebauten Daten beim ersten Start mit konfigurierter SSID im nichtflüchtigen Speicher (NVS). Bereits gespeicherte WLAN-Daten haben bei jedem Neustart und nach normalen Firmware-Updates Vorrang, auch bei einer geänderten oder entfernten `.env`. Ein WLAN-Wechsel erfolgt über das Webformular. Bei leerer `.env` dienen die bisherigen Werte aus `heheinfo.local.h` als Ersatz. Ohne WLAN bleibt die Demo offline bedienbar.
+PlatformIO liest die Datei bei jedem Build über `scripts/wifi_env.py`. Der ESP32 speichert die eingebauten Daten beim ersten Start mit konfigurierter SSID im nichtflüchtigen Speicher (NVS). Bereits gespeicherte Daten des Hauptnetzes haben bei jedem Neustart und nach normalen Firmware-Updates Vorrang, auch bei einer geänderten oder entfernten `.env`. Ein WLAN-Wechsel erfolgt über das Webformular. Bei leerer `.env` dienen die bisherigen Werte aus `heheinfo.local.h` als Ersatz. Ohne WLAN bleibt die Demo offline bedienbar.
+
+Das optionale Zweit-WLAN wird separat gespeichert. Die Profile `e32r40t` und `e32r40t-demo` aktualisieren es beim Start auch auf bereits eingerichteten Geräten. Eine leere oder fehlende `SECONDARY_WIFI_SSID` entfernt es in diesen Profilen. Das Profil `e32r40t-ota` behält beide gespeicherten Netze bei.
+
+Beim Start versucht HeHeInfo zuerst das Hauptnetz. Ohne Verbindung wechselt es nach jeweils 15 Sekunden zum anderen Netz. Eine bestehende Verbindung zum Zweit-WLAN bleibt bis zum Abbruch oder Neustart aktiv. Das Webformular ändert nur das Hauptnetz.
 
 **Vertraulich behandeln** – `.env`, erzeugte Header unter `.build/`, Firmware-Binärdateien und Flash-Sicherungen können Zugangsdaten enthalten. Das NVS ist hier unverschlüsselt. Diese Dateien nicht veröffentlichen. Bei Bedarf nach erfolgreichem Erststart die Zugangsdaten aus der lokalen Build-Konfiguration entfernen und erneut bauen und flashen. Das löscht keine alten Sicherungen.
 
 ## Einstellungen am Display und im Browser
 
-Unten rechts auf **Menü** tippen. Mit **−** und **+** die Helligkeit für Tag und Nacht (1–255) und die Startstunden einstellen. Der Tag beginnt vor der Nacht. **Speichern** übernimmt die Werte dauerhaft. **Abbruch** oder zwei Minuten ohne Berührung verwerfen offene Änderungen. Im Demomodus gilt die simulierte Uhrzeit.
+Unten rechts auf **Menü** tippen. Mit **−** und **+** die Helligkeit für Tag und Nacht (1–255) und die Startstunden einstellen. Unter **VRR-Intervall (s)** lässt sich die Aktualisierung pro Station in 5-Sekunden-Schritten von 10 bis 60 Sekunden einstellen. Im Browser steht die Option unter **Anzeige → VRR-Aktualisierung**. Änderungen gelten nach dem Speichern ohne Neustart und bleiben beim Ausschalten erhalten. Der Tag beginnt vor der Nacht. **Speichern** übernimmt die Werte dauerhaft. **Abbruch** oder zwei Minuten ohne Berührung verwerfen offene Änderungen. Im Demomodus gilt die simulierte Uhrzeit.
 
 Unter **Menü → WLAN / Web** stehen IP-Adresse und Web-Passwort. Im selben Netzwerk [heheinfo.local](http://heheinfo.local/) oder die angezeigte IP per HTTP öffnen. Benutzername ist `admin`. Das zufällige Web-Passwort wechselt nach jedem Neustart. Die Webseite zeigt das gespeicherte WLAN ohne dessen Passwort. Anzeige und WLAN lassen sich unabhängig speichern. Beim WLAN-Wechsel startet das Gerät neu.
+
+Optional gibt es einen zweiten Web-Login mit dem Benutzernamen `superadmin`. Dafür in der lokalen `.env` ein eigenes, zufälliges `SUPERADMIN_PASSWORD` mit 1 bis 96 druckbaren ASCII-Zeichen eintragen. Das Passwort bleibt nach Neustarts gleich und erscheint nicht auf dem Display. Beide Konten haben dieselben Rechte einschließlich Firmware-Updates. Der Zugang zum Setup-WLAN verwendet weiterhin nur das wechselnde Display-Passwort.
+
+Die Profile `e32r40t` und `e32r40t-demo` übernehmen den Passwort-Prüfwert beim Start in den NVS. Für Änderungen neu bauen und installieren. Bei leerem oder fehlendem Eintrag deaktivieren diese Profile den Zugang. Das Profil `e32r40t-ota` erhält den vorhandenen Prüfwert. Das Web-Login verwendet HTTP Basic ohne Verschlüsselung. Verwende ein eigenes Passwort und nur ein vertrauenswürdiges Netz.
 
 Falls der Controller im LAN nicht erreichbar ist, **Setup-Netz einschalten** antippen. Mit **HeHeInfo-Setup** und dem angezeigten Web-Passwort verbinden. Bei der Meldung „Kein Internet“ verbunden bleiben. [192.168.4.1](http://192.168.4.1/) aufrufen und mit `admin` und demselben Passwort anmelden. Das Setup-Netz endet nach zehn Minuten, beim Neustart oder durch manuelles Ausschalten. Bei fehlerhaften WLAN-Daten darüber erneut einrichten.
 
 Die Weboberfläche nutzt HTTP ohne Transportverschlüsselung. Nur in einem vertrauenswürdigen LAN oder direkt im geschützten Setup-Netz verwenden und keine Ports ins Internet weiterleiten.
+
+### Zwei Haltestellen und Lieblingsverbindungen
+
+Im Liveprofil gibt es unter **Haltestellen** zwei unabhängige Bereiche, **Oben** und **Unten**. Voreingestellt sind Benrather Straße U und Steinstraße / Königsallee U, jeweils ohne Favorit. Die Offline-Demo verwendet weiterhin ihre Beispieldaten.
+
+1. Im gewünschten Bereich Stadt und Haltestellenname eingeben, etwa „Düsseldorf Heinrich“. Mit **Haltestelle suchen** die VRR-Suche starten.
+2. Einen U-Bahn-Halt auswählen und **Linien und Richtungen laden** drücken. Für die bestehende Haltestelle führt **Favorit wählen** direkt zur Linienauswahl.
+3. Eine Kombination aus Linie und Fahrziel oder **Kein Favorit** wählen und speichern. Die Änderung gilt nur für diese Displayhälfte und bleibt nach einem Neustart erhalten.
+
+Das Herz markiert die nächste passende Abfahrt in der ersten Zeile der Übersicht und der Detailansicht. Die übrigen Zeilen bleiben zeitlich sortiert. Alle Texte verwenden dasselbe Zeichenraster. Die Stationsnamen sind um einen Pixel verstärkt. Lange Namen werden am Ende mit zwei Punkten gekürzt. Im Beispiel steht die U72 nach Benrath trotz 16 Minuten Wartezeit oben.
+
+![Beispiel mit späterer Lieblingsfahrt](docs/favorite.png)
+
+Die Auswahl stammt aus den nächsten bis zu 40 vom VRR gemeldeten Ereignissen. Sie umfasst daher nicht zwingend alle Linien des Tages. Bei identischer Linie zählen unterschiedliche Endziele als eigene Richtungen. Wenn die gewählte Verbindung im aktuellen Zeitfenster fehlt oder die Daten veraltet sind, bleiben Linie und Ziel mit einem Strich statt einer Zeit sichtbar. Der gespeicherte Favorit bleibt auch bei vorübergehend fehlenden Fahrten auswählbar.
 
 ## Livebetrieb
 
@@ -65,7 +90,7 @@ Die Weboberfläche nutzt HTTP ohne Transportverschlüsselung. Nur in einem vertr
 cp -n firmware/include/config.example.h firmware/include/heheinfo.local.h
 ```
 
-Die lokale Headerdatei ist optional. Sie dient dem OTA-Passwort und den Vorgabewerten für die Anzeige. Bei leerem OTA-Passwort bleibt OTA abgeschaltet. Voreingestellt sind 200 ab 07:00 und 25 ab 22:00 Uhr Ortszeit.
+Die lokale Headerdatei ist optional. Sie dient dem OTA-Passwort und den Vorgabewerten für die Anzeige. Bei leerem OTA-Passwort bleibt ArduinoOTA für die Kommandozeile abgeschaltet. Das Webupdate verwendet den Web-Login. Voreingestellt sind 200 ab 07:00 und 25 ab 22:00 Uhr Ortszeit.
 
 ```sh
 pio run -d firmware -e e32r40t
@@ -74,7 +99,23 @@ pio run -d firmware -e e32r40t -t upload --upload-port /dev/cu.usbserial-XXXX
 
 Ohne SSID meldet das Liveprofil „WLAN konfigurieren“. Über das Display lässt sich das Setup-Netz auch dann aktivieren.
 
-### OTA
+### Firmware per Browser aktualisieren
+
+Einmalig die Version mit Webupdate über USB installieren (Liveprofil wie oben). Danach sind Updates im lokalen Netzwerk möglich. Für ein Live-Update ohne eingebettete Zugangsdaten dieses Profil bauen:
+
+```sh
+pio run -d firmware -e e32r40t-ota
+```
+
+1. [Web-Einstellungen](http://heheinfo.local/) aufrufen und mit `admin` und dem Passwort unter **Menü → WLAN / Web** anmelden.
+2. Unter **Firmware-Update** die Datei `firmware/.pio/build/e32r40t-ota/firmware.bin` auswählen. Auf dem Mac blendet **⌘ + Umschalt + .** versteckte Ordner ein.
+3. **Update installieren** drücken und die Stromversorgung bis zum Neustart angeschlossen lassen. Danach die Seite neu laden und das neue Web-Passwort vom Display verwenden.
+
+Das Profil `e32r40t-ota` ignoriert `.env` und `heheinfo.local.h`. Es nutzt das gespeicherte WLAN, den optionalen Superadmin-Prüfwert und die Anzeigeeinstellungen aus NVS. ArduinoOTA per Kommandozeile ist in diesem Profil abgeschaltet. Für eine geänderte Partitionstabelle ist USB erforderlich.
+
+Der Upload schreibt in den inaktiven App-Slot. Erst nach Prüfung der HeHeInfo-Kennung und des ESP32-Images wird der neue Slot für den Start ausgewählt. Die Kennung schützt vor Verwechslungen und ist keine Signatur. Nur eigene, vertrauenswürdige Firmware verwenden. Das Webupdate verwendet HTTP im lokalen Netz. Bei Startproblemen nach einem Update kann eine erneute USB-Installation nötig sein.
+
+### Optionales ArduinoOTA per Kommandozeile
 
 Zuerst das Liveprofil mit gesetztem OTA-Passwort über USB installieren. Danach im selben vertrauenswürdigen LAN das Liveprofil erneut bauen und übertragen.
 
@@ -95,11 +136,17 @@ Beide Stationskennungen wurden am 21.12.2026 per [VRR OpenService](https://www.o
 | de:05111:18287 | Düsseldorf, Benrather Straße U | U72 Ratingen Mitte und D-Benrath Btf |
 | de:05111:18234 | Düsseldorf, Steinstr./Königsallee | U75 Neuss Hauptbahnhof und D-Vennhauser Allee |
 
-Die Abfrage lässt beide Richtungen zu und fordert je 20 Ereignisse mit inclMOT_2 an. Der Client prüft die Stations-ID, die Linienbezeichnung U plus Ziffern und die Produktklasse 2, sofern geliefert. Er sortiert nach Prognose, ersatzweise Sollzeit. Pro Station bleiben zwölf Einträge zum Nachrücken im Speicher.
+Der ESP32 fordert die VRR-Antwort mit gzip an. Für komprimierte Antworten akzeptiert er einen einzelnen gzip-Datenstrom mit Standardkopf, maximal 20 KiB komprimiert und 256 KiB entpackt. Er prüft die Länge und CRC32, bevor er die Abfahrten übernimmt. Das Entpacken nutzt ein 32-KiB-Fenster. Unkomprimierte Antworten liest er direkt aus dem HTTP-Datenstrom.
 
-- Die Anzeige rundet auf volle Minuten auf. Eine Tilde markiert reine Sollzeiten. Abgefahrene Einträge verschwinden lokal.
-- Erkannte Ausfälle erscheinen zur Sollzeit mit „Ausfall“. Die Zeile ersetzt die Minutenangabe.
-- Das Gerät fragt je Station alle 30 Sekunden ab. Fehler lassen die letzte gültige Liste erhalten. Nach 90 Sekunden werden die Zeiten ausgeblendet. Der Datenstand bezieht sich auf den letzten erfolgreichen Abruf.
+Die Abfrage lässt beide Richtungen zu und fordert mit inclMOT_2 je 20 Ereignisse an, mit Favorit oder zur Linienauswahl bis zu 40. Bei Verbindungsfehlern, HTTP 408, Serverfehlern oder ungültigen Antworten versucht das Gerät den Favoritenabruf beim nächsten regulären Termin einmal mit 20 Ereignissen. Eine spätere Lieblingsfahrt kann dann vorübergehend außerhalb des Zeitfensters liegen. Einzelne Fahrten ohne lesbare Zeit überspringt der Client. Fehlt bei allen passenden Fahrten die Zeit, bleibt die letzte gültige Liste erhalten und der Abruf gilt als fehlgeschlagen. Der Client prüft die Stations-ID, die Linienbezeichnung U plus Ziffern und die Produktklasse 2, sofern geliefert. Er sortiert nach Prognose, ersatzweise Sollzeit. Pro Station bleiben zwölf Einträge zum Nachrücken im Speicher. Die nächste Lieblingsfahrt wird unabhängig davon gespeichert.
+
+- Die Anzeige zeigt volle verbleibende Minuten. Bei 60 bis 119 Sekunden steht „1“, unter 60 Sekunden „sofort“. Eine Tilde vor der Minutenzahl markiert reine Sollzeiten.
+- Verschwindet eine Fahrt während „sofort“ aus der Antwort, bleibt sie bis 30 Sekunden nach der zuletzt gemeldeten Abfahrtszeit sichtbar. Das gilt auch für Favoriten. Der Puffer ist keine Bestätigung, dass der Zug noch am Bahnsteig steht. Neue Prognosen und erkannte Ausfälle haben Vorrang. „Ausfall“ erscheint anstelle der Zeit und erhält keinen Puffer.
+- Das Gerät fragt beide Stationen nacheinander ab. Pro Station wartet es nach dem Abschluss eines Abrufs mindestens zehn Sekunden bis zum nächsten Start. Das eingestellte Intervall gilt zusätzlich als Mindestabstand der Startzeiten. Ziel sind bei Standardeinstellung 10 bis 15 Sekunden pro Station. Langsame Antworten können den Abstand verlängern.
+- Die Uhr läuft sekundengenau. Der gedimmte Hinweis „Stand 18:41“ zeigt die Uhrzeit des letzten erfolgreichen Abrufs minutengenau. In der Übersicht zählt der jüngste Abruf beider Stationen, in der Detailansicht nur die gewählte Station. Bei Fehlern bleibt die letzte gültige Liste erhalten. Nach 90 Sekunden werden die Zeiten ausgeblendet. Warnungen erscheinen in voller Helligkeit.
+
+![Anzeige mit sofortiger Abfahrt, Sekunden und Datenstand](docs/age.png)
+
 - Nach dem Start wartet HTTPS auf eine plausible Systemzeit. Nach der WLAN-Verbindung liefern der NTP-Pool (`pool.ntp.org`, `0.pool.ntp.org`, `1.pool.ntp.org`) und die POSIX-Regel für Europe/Berlin die Ortszeit inklusive Sommerzeit. Für die Abfahrten rechnet die Firmware in UTC.
 
 ## Aufbau und Tests
@@ -110,8 +157,9 @@ Wie bei DeskJockey liegen PlatformIO und Arduino-Code in `firmware/`. Das Projek
 |---|---|
 | include/boards/display.h und src/panel.cpp | SPI, TFT, Touch, Kalibrierung und PWM |
 | src/control.cpp und include/options.h | Displaymenü, Webformulare, NVS, WLAN und Reconnect |
+| src/net/station_web.cpp und include/stations.h | Haltestellensuche, Linienauswahl und getrennte Favoriten |
 | src/net/service.cpp | NTP, OTA und getrennte FreeRTOS-Queues |
-| src/net/vrr.cpp und include/net/rapid.h | TLS mit CA-Prüfung, HTTP/1.0, gefiltertes Stream-Parsing mit 32 KiB Dokumentbudget |
+| src/net/vrr.cpp und include/net/rapid.h | TLS mit CA-Prüfung, HTTP/1.1, gefiltertes Stream-Parsing mit 32 KiB Dokumentbudget |
 | include/model.h | Abfahrten, Ablaufzeiten und Navigation über Page und Navigation |
 | src/ui.cpp | Geänderte Zeilen über einen 480 × 48 Pixel großen 8-Bit-Puffer zeichnen |
 | src/main.cpp | Eingabe, nicht blockierender Empfang und Render-Takt |
@@ -125,4 +173,4 @@ Nach dem Demo-Build mit einem C++14-Compiler testen.
 python3 scripts/check_vrr.py
 ```
 
-Der erste Befehl läuft offline und schreibt drei PPM-Bilder nach `.build/`. Er prüft unter anderem die Referenzdaten, große irrelevante JSON-Felder, Prognosen, Ausfälle, Alterung, die 30-Sekunden-Grenze über einen millis-Überlauf und den pixelgleichen Rückweg aus beiden Ansichten. Der zweite Befehl benötigt Internet. Der ESP32 hat im Liveprofil beide Stationen in drei aufeinanderfolgenden Abrufzyklen erfolgreich aktualisiert. Die Haltestellen sind derzeit zentral in `firmware/include/model.h` hinterlegt. Eine spätere Auswahl über die Einstellungen ist vorgesehen.
+Der erste Befehl läuft offline und schreibt fünf PPM-Bilder nach `.build/`. Er prüft unter anderem die Minutengrenzen, fehlende und korrigierte Favoritenfahrten, Ausfälle, Alterung, die Abstände der VRR-Abrufe über einen millis-Überlauf und den pixelgleichen Rückweg aus beiden Ansichten. Der zweite Befehl benötigt Internet. Messergebnisse und offene Prüfungen stehen in der [Hardware-Prüfliste](docs/HARDWARE.md).

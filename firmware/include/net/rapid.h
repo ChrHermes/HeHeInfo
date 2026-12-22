@@ -57,7 +57,7 @@ struct Budget : ArduinoJson::Allocator {
 };
 
 template<class Input>
-bool parse(Input &input, const char *id, time_t now, Board &out) {
+bool parse(Input &input, const char *id, time_t now, Board &out,const Route *favorite=nullptr, Choices *choices=nullptr) {
   JsonDocument filter;
   filter["locations"][0]["id"]=true;
   auto event=filter["stopEvents"][0].to<JsonObject>();
@@ -78,6 +78,16 @@ bool parse(Input &input, const char *id, time_t now, Board &out) {
        DeserializationOption::NestingLimit(24)) || doc.overflowed() ||
        doc["locations"][0]["id"]!=id || !doc["stopEvents"].is<JsonArray>()) return false;
   Board next;
+  // A trip may disappear from the feed shortly before its departure minute.
+  // Keep the original deadline, never extend it on subsequent refreshes.
+  bool keep[Board::capacity]{};
+  if (!choices && out.received && !out.stale(now)) {
+    for (int i=0;i<out.count;++i) {
+      const auto &old=out.rows[i];
+      keep[i]=!old.cancelled && old.visible(now) && old.minutes(now)==0;
+    }
+  }
+  bool missingTime=false, validTime=false;
   for (JsonObjectConst e : doc["stopEvents"].as<JsonArrayConst>()) {
     const char *location=e["location"]["id"] | "";
     size_t n=strlen(id);
@@ -85,22 +95,62 @@ bool parse(Input &input, const char *id, time_t now, Board &out) {
     auto tr=e["transportation"];
     if (!tr["product"]["class"].isNull() && tr["product"]["class"]!=2) continue;
     const char *line=tr["disassembledName"] | (tr["number"] | "");
-    if (line[0]!='U' || !line[1] || strlen(line)>=8 ||
-        strspn(line+1,"0123456789")!=strlen(line+1)) continue;
+    if (!Route::subway(line)) continue;
     Departure d{};
     d.cancelled=cancelled(e);
     time_t estimate=utc(e["departureTimeEstimated"]);
     time_t plan=utc(e["departureTimePlanned"]);
+    d.planned=plan;
     d.predicted=estimate && !d.cancelled;
     d.when=d.predicted ? estimate : (plan ? plan : estimate);
-    if (!d.when) return false;
-    if (d.when<now) continue;
+    if (!d.when) {
+      missingTime=true;
+      continue;
+    }
+    validTime=true;
+    if (choices) choices->add(line,tr["destination"]["name"] | "");
     strcpy(d.line,line);
     snprintf(d.destination,sizeof d.destination,"%s",tr["destination"]["name"] | "?");
-    next.insert(d);
+    for (int i=0;i<out.count;++i)
+      if (keep[i] && out.rows[i].sameTrip(d)) keep[i]=false;
+    if (d.visible(now)) next.insert(d,favorite);
   }
+  if (missingTime && !validTime) return false;
+  for (int i=0;i<out.count;++i)
+    if (keep[i]) next.insert(out.rows[i],favorite);
   next.received=now;
   out=next;
+  return true;
+}
+
+template<class Input>
+bool search(Input &input,Station *results,int &count) {
+  JsonDocument filter;
+  auto loc=filter["locations"][0].to<JsonObject>();
+  for (auto key:{"id","name","type","productClasses"}) loc[key]=true;
+  loc["assignedStops"][0]["productClasses"]=true;
+  Budget budget;
+  JsonDocument doc(&budget);
+  if (filter.overflowed() || deserializeJson(doc,input,DeserializationOption::Filter(filter)) ||
+      !doc["locations"].is<JsonArray>()) return false;
+  count=0;
+  for (JsonObjectConst item : doc["locations"].as<JsonArrayConst>()) {
+    if (item["type"]!="stop") continue;
+    bool subway=false;
+    for (int mode:item["productClasses"].as<JsonArrayConst>()) subway|=mode==2;
+    if (!subway && !item["productClasses"].is<JsonArray>())
+      for (int mode:item["assignedStops"][0]["productClasses"].as<JsonArrayConst>()) subway|=mode==2;
+    const char *id=item["id"] | "", *title=item["name"] | "";
+    Station candidate{};
+    if (!subway || strlen(id)>=sizeof candidate.id || strlen(title)>=sizeof candidate.title) continue;
+    strcpy(candidate.id,id);
+    strcpy(candidate.title,title);
+    if (!candidate.valid()) continue;
+    bool duplicate=false;
+    for (int i=0;i<count;++i) duplicate|=!strcmp(results[i].id,id);
+    if (!duplicate) results[count++]=candidate;
+    if (count==12) break;
+  }
   return true;
 }
 }

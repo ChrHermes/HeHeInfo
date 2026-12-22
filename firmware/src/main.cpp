@@ -37,18 +37,16 @@ void loop() {
 #if !HEHE_DEMO
   if (running) for (int i=0;i<2;++i) dirty |= receiveBoard(i,boards[i]);
 #endif
-  if (refresh.due(ms,dirty,true)) {
+  time_t now=HEHE_DEMO ? 1797874920+ms/1000 : time(nullptr);
+  if (refresh.due(now,dirty)) {
 #if HEHE_DEMO
-    time_t now=1797874920+ms/1000;
     demo(boards,now);
-    const char *status="DEMO  |  ~ Plan";
+    const char *status="DEMO";
 #else
-    time_t now=time(nullptr);
+    char age[32];
+    updateStatus(age,nav,boards,now,connected());
     const char *status=!running?"Startfehler":!*control::current.ssid?"WLAN konfigurieren":
-      !connected()?"WLAN offline":now<1700000000?"WLAN | NTP ...":
-      boards[0].stale(now)||boards[1].stale(now)?"WLAN | Daten alt":
-      boards[0].failed||boards[1].failed?"WLAN | VRR-Fehler":
-      !boards[0].received||!boards[1].received?"WLAN | VRR ...":"WLAN OK | ~ Plan";
+      connected() && now<1700000000?"WLAN | NTP ...":age;
 #endif
     tm local{};
     if (now>=1700000000 && localtime_r(&now,&local)) panel::brightness(local.tm_hour);
@@ -61,7 +59,7 @@ void loop() {
       firstFrame=false;
     }
     dirty=false;
-    refresh.committed(ms);
+    refresh.committed(now);
   }
   delay(10);
 }
