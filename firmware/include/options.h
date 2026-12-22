@@ -54,3 +54,15 @@ struct PollSchedule {
     return -1;
   }
 };
+
+struct WifiRetry {
+  bool secondary=false;
+  uint32_t started=0;
+
+  bool due(uint32_t now,bool online,bool hasPrimary,bool hasSecondary) {
+    if (online || (!hasPrimary && !hasSecondary) || now-started<15000) return false;
+    secondary=hasSecondary && (!hasPrimary || !secondary);
+    started=now;
+    return true;
+  }
+};

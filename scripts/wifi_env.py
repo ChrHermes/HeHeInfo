@@ -11,7 +11,8 @@ def read_values(path):
         for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
             key, sep, value = line.partition("=")
             key = key.strip()
-            if key not in ("WIFI_SSID", "WIFI_PASSWORD", "SUPERADMIN_PASSWORD"):
+            if key not in ("WIFI_SSID", "WIFI_PASSWORD", "SECONDARY_WIFI_SSID",
+                           "SECONDARY_WIFI_PASSWORD", "SUPERADMIN_PASSWORD"):
                 continue
             if not sep or key in values:
                 raise ValueError(f".env Zeile {number}: ungültiger oder doppelter Eintrag")
@@ -35,15 +36,19 @@ def superadmin(path, salt):
 
 def generate(path):
     values = read_values(path)
-    ssid, password = values.get("WIFI_SSID", b""), values.get("WIFI_PASSWORD", b"")
-    if len(ssid) > 32 or (password and (not ssid or not 8 <= len(password) <= 63)):
-        raise ValueError(".env: SSID bis 32 Byte, WLAN-Passwort leer oder 8–63 Byte")
-    if any(b < 32 or b == 127 for b in ssid + password):
-        raise ValueError(".env: Steuerzeichen sind nicht zulässig")
     def literal(data):
         return '"' + ''.join('\\%03o' % b for b in data) + '"'
-    return "#pragma once\n#define INITIAL_SSID %s\n#define INITIAL_PASSWORD %s\n" % (
-        literal(ssid), literal(password))
+
+    header = "#pragma once\n"
+    for prefix, macro in (("", "INITIAL"), ("SECONDARY_", "SECONDARY")):
+        ssid = values.get(prefix + "WIFI_SSID", b"")
+        password = values.get(prefix + "WIFI_PASSWORD", b"")
+        if len(ssid) > 32 or (password and (not ssid or not 8 <= len(password) <= 63)):
+            raise ValueError(f".env: {prefix}WIFI_SSID bis 32 Byte, Passwort leer oder 8–63 Byte")
+        if any(b < 32 or b == 127 for b in ssid + password):
+            raise ValueError(f".env: {prefix}WIFI enthält Steuerzeichen")
+        header += f"#define {macro}_SSID {literal(ssid)}\n#define {macro}_PASSWORD {literal(password)}\n"
+    return header
 
 
 if "Import" in globals() or "Import" in dir(__builtins__):

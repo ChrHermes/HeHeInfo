@@ -20,7 +20,38 @@ std::atomic<uint32_t> pollMs{10000};
 WebServer server(80);
 Preferences store;
 bool writable=false, ap=false, serving=false, online=false, changed=false;
-uint32_t retry, apStart, restartAt;
+uint32_t apStart, restartAt;
+WifiRetry retry;
+struct WifiCredentials {
+  char ssid[33], password[64];
+};
+WifiCredentials secondary{};
+
+void loadSecondary() {
+  constexpr char key[]="wifi2";
+  WifiCredentials saved{};
+  bool present=writable && store.isKey(key);
+  bool loaded=present && store.getBytes(key,&saved,sizeof saved)==sizeof saved;
+#if defined(HEHE_OTA_IMAGE)
+  Options check;
+  if (loaded && !saved.ssid[32] && !saved.password[63] && check.wifi(saved.ssid,saved.password))
+    secondary=saved;
+#else
+  secondary=WifiCredentials{SECONDARY_SSID,SECONDARY_PASSWORD};
+  if (!*secondary.ssid) {
+    if (present && !store.remove(key)) Serial.println("WLAN 2: NVS-Loeschfehler");
+  } else if (!loaded || memcmp(&saved,&secondary,sizeof saved)) {
+    if (!writable || store.putBytes(key,&secondary,sizeof secondary)!=sizeof secondary)
+      Serial.println("WLAN 2: NVS-Schreibfehler");
+  }
+#endif
+}
+
+void connectWifi() {
+  if (retry.secondary) WiFi.begin(secondary.ssid,secondary.password);
+  else WiFi.begin(current.ssid,current.password);
+  retry.started=millis();
+}
 String code, token;
 const char *apName="HeHeInfo-Setup";
 
@@ -65,7 +96,7 @@ label{display:block;margin:14px 0}input,button{box-sizing:border-box;font:inheri
 button{background:#ffb13e;color:#17130a;font-weight:700}small{color:#ddcfb6}p{overflow-wrap:anywhere}
 </style><h1>HeHeInfo</h1>)HTML";
   html+=HEHE_DEMO?"Demo":"Live";
-  html+=online?" · WLAN verbunden":" · WLAN offline";
+  html+=online?(retry.secondary?" · Zweit-WLAN verbunden":" · WLAN verbunden"):" · WLAN offline";
   if (server.hasArg("ok")) html+="<p>Anzeige gespeichert.</p>";
   String hidden="<input type=hidden name=token value='"+token+"'>";
 #if !HEHE_DEMO
@@ -151,13 +182,14 @@ void begin() {
                                    *INITIAL_SSID?INITIAL_PASSWORD:HEHE_WIFI_PASSWORD)) {
     Serial.println(save(current)?"WLAN: NVS gespeichert":"WLAN: NVS-Schreibfehler");
   }
-  WiFi.persistent(false); // The application stores one complete record in NVS.
-  if (*current.ssid) {
+  loadSecondary();
+  WiFi.persistent(false);
+  if (*current.ssid || *secondary.ssid) {
     WiFi.mode(WIFI_STA);
     WiFi.setHostname("heheinfo");
-    WiFi.setAutoReconnect(true);
-    WiFi.begin(current.ssid,current.password);
-    retry=millis();
+    WiFi.setAutoReconnect(!*secondary.ssid);
+    retry.secondary=!*current.ssid;
+    connectWifi();
   }
 #if !HEHE_DEMO
   stationWeb::begin(server,store,token,auth);
@@ -180,9 +212,11 @@ bool tick() {
       if ((HEHE_DEMO || !*HEHE_OTA_PASSWORD) && MDNS.begin("heheinfo")) MDNS.addService("http","tcp",80);
     } else if (HEHE_DEMO || !*HEHE_OTA_PASSWORD) MDNS.end();
   }
-  if (!online && *current.ssid && ms-retry>=15000) {
-    WiFi.reconnect();
-    retry=ms;
+  if (retry.due(ms,online,*current.ssid,*secondary.ssid)) {
+    if (*secondary.ssid) {
+      WiFi.disconnect();
+      connectWifi();
+    } else WiFi.reconnect();
   }
   if (!serving && (online || ap)) {
     if (!code.length()) code=randomCode();
@@ -237,7 +271,7 @@ bool tap(int x,int y) {
     if (y>=266) {
       if (ap) stopAP();
       else {
-        WiFi.mode(*current.ssid?WIFI_AP_STA:WIFI_AP);
+        WiFi.mode((*current.ssid || *secondary.ssid)?WIFI_AP_STA:WIFI_AP);
         if (!code.length()) code=randomCode();
         ap=WiFi.softAP(apName,code.c_str());
         apStart=millis();

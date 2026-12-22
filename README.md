@@ -41,12 +41,18 @@ Die Demo und das Liveprofil verwenden dieselben Einstellungen. Vor dem Bauen im 
 ```dotenv
 WIFI_SSID="Mein WLAN"
 WIFI_PASSWORD="Mein WLAN-Passwort"
+SECONDARY_WIFI_SSID=
+SECONDARY_WIFI_PASSWORD=
 SUPERADMIN_PASSWORD=
 ```
 
 Der ESP32 verwendet 2,4 GHz. Die SSID darf 1–32 UTF-8-Bytes und das Passwort 8–63 Bytes enthalten. Für ein offenes Netz das Passwort leer lassen. Einfache oder doppelte Anführungszeichen außen sind optional. Leerzeichen am Rand bleiben innerhalb der Anführungszeichen erhalten. Zeichen wie `#`, `$`, `=` und Backslashes werden im Wert wörtlich übernommen. Kommentare auf eigene Zeilen schreiben.
 
-PlatformIO liest die Datei bei jedem Build über `scripts/wifi_env.py`. Der ESP32 speichert die eingebauten Daten beim ersten Start mit konfigurierter SSID im nichtflüchtigen Speicher (NVS). Bereits gespeicherte WLAN-Daten haben bei jedem Neustart und nach normalen Firmware-Updates Vorrang, auch bei einer geänderten oder entfernten `.env`. Ein WLAN-Wechsel erfolgt über das Webformular. Bei leerer `.env` dienen die bisherigen Werte aus `heheinfo.local.h` als Ersatz. Ohne WLAN bleibt die Demo offline bedienbar.
+PlatformIO liest die Datei bei jedem Build über `scripts/wifi_env.py`. Der ESP32 speichert die eingebauten Daten beim ersten Start mit konfigurierter SSID im nichtflüchtigen Speicher (NVS). Bereits gespeicherte Daten des Hauptnetzes haben bei jedem Neustart und nach normalen Firmware-Updates Vorrang, auch bei einer geänderten oder entfernten `.env`. Ein WLAN-Wechsel erfolgt über das Webformular. Bei leerer `.env` dienen die bisherigen Werte aus `heheinfo.local.h` als Ersatz. Ohne WLAN bleibt die Demo offline bedienbar.
+
+Das optionale Zweit-WLAN wird separat gespeichert. Die Profile `e32r40t` und `e32r40t-demo` aktualisieren es beim Start auch auf bereits eingerichteten Geräten. Eine leere oder fehlende `SECONDARY_WIFI_SSID` entfernt es in diesen Profilen. Das Profil `e32r40t-ota` behält beide gespeicherten Netze bei.
+
+Beim Start versucht HeHeInfo zuerst das Hauptnetz. Ohne Verbindung wechselt es nach jeweils 15 Sekunden zum anderen Netz. Eine bestehende Verbindung zum Zweit-WLAN bleibt bis zum Abbruch oder Neustart aktiv. Das Webformular ändert nur das Hauptnetz.
 
 **Vertraulich behandeln** – `.env`, erzeugte Header unter `.build/`, Firmware-Binärdateien und Flash-Sicherungen können Zugangsdaten enthalten. Das NVS ist hier unverschlüsselt. Diese Dateien nicht veröffentlichen. Bei Bedarf nach erfolgreichem Erststart die Zugangsdaten aus der lokalen Build-Konfiguration entfernen und erneut bauen und flashen. Das löscht keine alten Sicherungen.
 

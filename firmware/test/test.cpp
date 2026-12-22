@@ -33,6 +33,18 @@ int main() {
   image.scan(marker+3,sizeof otaTarget-4);
   assert(image.found);
 
+  WifiRetry retry;
+  assert(!retry.due(14999,false,true,true));
+  assert(retry.due(15000,false,true,true) && retry.secondary);
+  assert(!retry.due(30000,true,true,true) && retry.secondary);
+  assert(retry.due(31000,false,true,true) && !retry.secondary);
+  assert(retry.due(46000,false,true,false) && !retry.secondary);
+  assert(!retry.due(61000,false,false,false));
+  assert(retry.due(61000,false,false,true) && retry.secondary);
+  retry.started=UINT32_MAX-999;
+  assert(!retry.due(13999,false,true,true));
+  assert(retry.due(14000,false,true,true) && !retry.secondary);
+
   Options options;
   assert(options.valid());
   assert(options.level(options.start)==options.day);
