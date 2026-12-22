@@ -9,10 +9,11 @@ struct Options {
   char ssid[33]{}, password[64]{};
   uint8_t day=HEHE_DAY_PWM, night=HEHE_NIGHT_PWM, start=HEHE_DAY_START, end=HEHE_NIGHT_START;
   // Keep the original NVS layout as a prefix for upgrades.
-  uint8_t interval=10;
+  uint8_t interval=10, homeSeconds=60;
   bool valid() const {
     return !ssid[32] && !password[63] && (!*password || (*ssid && strlen(password)>=8))
-      && day && night && start<end && end<24 && interval>=10 && interval<=60 && interval%5==0;
+      && day && night && start<end && end<24 && interval>=10 && interval<=60 && interval%5==0
+      && homeSeconds>=10 && homeSeconds<=240 && homeSeconds%10==0;
   }
   int level(int hour) const { return hour>=start && hour<end ? day : night; }
   bool wifi(const char *name,const char *key) {
@@ -30,7 +31,7 @@ constexpr size_t legacySize=offsetof(Options,interval);
 static_assert(legacySize==101,"Preserve the options1 layout");
 
 inline bool restoreOptions(Options &target,const void *bytes,size_t size) {
-  if (size!=legacySize && size!=sizeof(Options)) return false;
+  if (size!=legacySize && size!=offsetof(Options,homeSeconds) && size!=sizeof(Options)) return false;
   Options saved;
   memcpy(&saved,bytes,size);
   if (!saved.valid()) return false;

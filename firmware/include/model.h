@@ -67,13 +67,19 @@ struct Board {
   }
 };
 
-enum class Page { Overview, Detail };
+enum class Page { Overview, Detail, Home };
 struct Navigation {
   Page page = Page::Overview;
   int station = 0;
   uint32_t opened = 0;
   void tap(int x, int y, uint32_t ms) {
-    if (page == Page::Overview && y < 288) {
+    if (page == Page::Home) {
+      opened=ms;
+      if (y>=288 && x>=364) page=Page::Overview;
+    } else if (y>=288 && x>=270 && x<374) {
+      opened=ms;
+      page=Page::Home;
+    } else if (page == Page::Overview && y < 288) {
       station = y / 144;
       opened = ms;
       page = Page::Detail;
@@ -81,7 +87,9 @@ struct Navigation {
       page = Page::Overview;
     }
   }
-  void tick(uint32_t ms) {
+  void tick(uint32_t ms, uint8_t homeSeconds=60) {
+    if (page==Page::Home && uint32_t(ms-opened)>=homeSeconds*1000u)
+      page=Page::Overview;
     if (page == Page::Detail && uint32_t(ms-opened) >= 30000)
       page = Page::Overview;
   }

@@ -1,0 +1,63 @@
+# In configuration.yaml integrieren. Vorhandene Abschnitte erweitern.
+# In secrets.yaml den vollständigen Header hinterlegen:
+# heheinfo_auth: "Bearer SCHLUESSEL_AUS_DER_WEBUI"
+rest_command:
+  heheinfo_zuhause:
+    url: "http://heheinfo.local/api/home"
+    method: post
+    headers:
+      authorization: !secret heheinfo_auth
+    content_type: "application/json"
+    payload: >-
+      {% set wetter = {"sunny":"Sonnig", "clear-night":"Klar", "cloudy":"Wolkig",
+        "partlycloudy":"Heiter", "rainy":"Regen", "pouring":"Starkregen",
+        "snowy":"Schnee", "fog":"Nebel", "windy":"Windig", "lightning":"Gewitter",
+        "lightning-rainy":"Gewitter", "hail":"Hagel", "snowy-rainy":"Schneeregen",
+        "windy-variant":"Windig", "exceptional":"Unwetter"} %}
+      {% set innen = states("sensor.wohnzimmer_temperatur") %}
+      {% set aussen = states("sensor.aussentemperatur") %}
+      {% set feuchte = states("sensor.wohnzimmer_luftfeuchtigkeit") %}
+      {% set himmel = wetter.get(states("weather.home"), "--") %}
+      {{ [
+        ["Wohnzimmer", (innen ~ " °C|" ~ (feuchte ~ " %" if is_number(feuchte) else "--")) if is_number(innen) else "--"],
+        ["Wetter draussen", (aussen ~ " °C|" ~ himmel) if is_number(aussen) else himmel],
+        ["Fenster", {"on":"Offen","off":"Alle zu"}.get(states("binary_sensor.fenster"), "--")],
+        ["Licht", {"on":"An","off":"Aus"}.get(states("light.wohnzimmer"), "--")]
+      ] | to_json }}
+
+  heheinfo_aktion:
+    url: "http://heheinfo.local/api/home/action"
+    method: post
+    timeout: 2
+    headers:
+      authorization: !secret heheinfo_auth
+
+automation:
+  - alias: HeHeInfo Zuhause aktualisieren
+    triggers:
+      - trigger: time_pattern
+        seconds: "/30"
+    actions:
+      - action: rest_command.heheinfo_zuhause
+
+  # Optional. Vor dem Aktivieren die beiden Skript-IDs anpassen.
+  - alias: HeHeInfo Kommen und Gehen
+    triggers:
+      - trigger: time_pattern
+        seconds: "/3"
+    actions:
+      - action: rest_command.heheinfo_aktion
+        response_variable: reply
+      - condition: template
+        value_template: "{{ reply.status == 200 and reply.content is mapping }}"
+      - choose:
+          - conditions: "{{ reply.content.action == 'kommen' }}"
+            sequence:
+              - action: script.turn_on
+                target:
+                  entity_id: script.kommen
+          - conditions: "{{ reply.content.action == 'gehen' }}"
+            sequence:
+              - action: script.turn_on
+                target:
+                  entity_id: script.gehen

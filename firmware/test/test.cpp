@@ -1,5 +1,6 @@
 #include "net/rapid.h"
 #include "ui.h"
+#include "home.h"
 #include "render_clock.h"
 #include "demo.h"
 #include "panel.h"
@@ -59,6 +60,59 @@ int main() {
   assert(!retry.due(13999,false,true,true));
   assert(retry.due(14000,false,true,true) && !retry.secondary);
 
+  Navigation homeNav;
+  homeNav.tap(320,304,base);
+  assert(homeNav.page==Page::Home);
+  homeNav.tap(120,100,base+59000);
+  homeNav.tick(base+118999);
+  assert(homeNav.page==Page::Home);
+  homeNav.tick(base+119000);
+  assert(homeNav.page==Page::Overview);
+  homeNav.tap(12,40,0);
+  homeNav.tap(270,288,10);
+  homeNav.tick(10009,10);
+  assert(homeNav.page==Page::Home);
+  homeNav.tick(10010,10);
+  assert(homeNav.page==Page::Overview);
+  homeNav.tap(373,318,10011);
+  homeNav.tap(412,264,10012);
+  homeNav.tap(412,287,10013);
+  homeNav.tap(363,304,10014);
+  assert(homeNav.page==Page::Home);
+  homeNav.tap(364,288,10015);
+  assert(homeNav.page==Page::Overview);
+
+  home::Actions buttons;
+  using home::Action;
+  assert(!buttons.tap(100,250,base,false)); // no live consumer
+  assert(buttons.tap(100,250,base,true) && buttons.last==Action::Come);
+  assert(buttons.tap(400,270,base,true) && buttons.last==Action::Leave);
+  assert(buttons.poll(base)==Action::None); // demo never queues a command
+  assert(!buttons.tap(240,250,base,false));
+  assert(!buttons.tap(400,280,base,false));
+  assert(!buttons.tap(100,227,base,false));
+  assert(buttons.tap(12,228,base,false));
+  assert(!buttons.tap(400,270,base+1,false)); // no overwrite
+  assert(buttons.poll(base+3000)==Action::Come);
+  assert(buttons.poll(base+3001)==Action::None);
+  assert(buttons.tap(467,279,base+3100,false));
+  assert(buttons.poll(base+11100)==Action::None && buttons.timedOut);
+  assert(!buttons.tap(400,270,base+21100,false));
+  assert(buttons.poll(base+21200)==Action::None);
+  assert(buttons.tap(244,228,base+21300,false));
+  assert(buttons.poll(base+21500)==Action::Leave);
+
+  home::Snapshot snapshot;
+  auto send=[&](const char *json) {return snapshot.update(json,strlen(json),base);};
+  assert(send(R"([["Wohnzimmer","21 °C|47 %"],["Tor","unavailable"]])"));
+  assert(snapshot.count==2 && !strcmp(snapshot.cards[1].value,"--"));
+  for (auto bad:{"[]","{}","[[1,2]]","[[\"A\",\"B\"],[]]",R"([["A",""]])",
+                 R"([["A","12345678901234567890123456789012"]])"})
+    assert(!send(bad));
+  assert(snapshot.count==2 && !strcmp(snapshot.cards[0].value,"21 °C|47 %"));
+  assert(!snapshot.expire(base+119999));
+  assert(snapshot.expire(base+120000) && !snapshot.count);
+
   Options options;
   assert(options.valid());
   assert(options.level(options.start)==options.day);
@@ -72,6 +126,12 @@ int main() {
   assert(!strcmp(migrated.password,"12345678"));
   assert(restoreOptions(migrated,&options,sizeof options) && migrated.interval==55);
   assert(!restoreOptions(migrated,&options,legacySize-1));
+  assert(restoreOptions(migrated,&options,102) && migrated.homeSeconds==60 && migrated.interval==55);
+  for (int seconds=0;seconds<=255;++seconds) {
+    migrated.homeSeconds=seconds;
+    assert(migrated.valid()==(seconds>=10 && seconds<=240 && seconds%10==0));
+  }
+  migrated.homeSeconds=60;
   for (int seconds=0;seconds<=65;++seconds) {
     migrated.interval=seconds;
     assert(migrated.valid()==(seconds>=10 && seconds<=60 && seconds%5==0));
@@ -306,8 +366,9 @@ int main() {
   assert(screen.pushes==pushes+1); // only the clock band changed
   checkGlyph(400,42,{0x48,0x54,0x54,0x54,0x24}); // sofort
   checkGlyph(94,297,{0x36,0x49,0x49,0x49,0x36}); // 18:42:18
-  assert(screen.screen[299][242]==0x92A2); // muted Stand, bright clock
+  assert(screen.screen[299][132]==0x92A2); // muted Stand, bright clock
   assert(screen.screen[299][94]==0xFC66);
+  assert(screen.screen[291][300]==0xFC66 && screen.screen[291][412]==0xFC66);
   screen.save(".build/age.ppm");
   puts("OK: VRR, Haltestellen, Favoriten, Zeit, Navigation, Rendering");
 }

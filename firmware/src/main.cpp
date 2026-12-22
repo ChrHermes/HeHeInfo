@@ -5,6 +5,7 @@
 #include "render_clock.h"
 #include "ui.h"
 #include "demo.h"
+#include "home.h"
 
 namespace {
 Board boards[2];
@@ -17,6 +18,7 @@ void setup() {
   setenv("TZ",berlin,1);
   tzset();
   panel::begin();
+  home::setMode(true);
   control::begin();
 #if !HEHE_DEMO
   running=startService();
@@ -28,11 +30,20 @@ void loop() {
   Page old=nav.page;
   dirty |= control::tick();
   if (panel::tap(x,y)) {
-    if (control::tap(x,y)) dirty=true;
-    else nav.tap(x,y,millis());
+    if (nav.page!=Page::Home && control::tap(x,y)) dirty=true;
+    else {
+      if (nav.page==Page::Home)
+        dirty |= home::actions.tap(x,y,millis(),home::demo);
+      nav.tap(x,y,millis());
+    }
   }
   uint32_t ms=millis();
-  nav.tick(ms);
+#if !HEHE_DEMO
+  home::actions.tick(ms);
+  if (!home::demo) dirty |= home::data.expire(ms);
+#endif
+  nav.tick(ms,control::current.homeSeconds);
+  if (old==Page::Home && nav.page!=old) invalidateDisplay();
   dirty |= nav.page!=old;
 #if !HEHE_DEMO
   if (running) for (int i=0;i<2;++i) dirty |= receiveBoard(i,boards[i]);
@@ -45,13 +56,14 @@ void loop() {
 #else
     char age[32];
     updateStatus(age,nav,boards,now,connected());
-    const char *status=!running?"Startfehler":!*control::current.ssid?"WLAN konfigurieren":
+    const char *status=!running?"Startfehler":!*control::current.ssid?"WLAN-Setup":
       connected() && now<1700000000?"WLAN | NTP ...":age;
 #endif
     tm local{};
     if (now>=1700000000 && localtime_r(&now,&local)) panel::brightness(local.tm_hour);
     else panel::brightness(12);
     if (control::menu()) control::draw();
+    else if (nav.page==Page::Home) home::draw(ms,old!=Page::Home);
     else render(nav,boards,now,status);
     static bool firstFrame=true;
     if (firstFrame) {

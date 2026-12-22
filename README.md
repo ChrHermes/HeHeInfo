@@ -1,6 +1,6 @@
 # HeHeInfo
 
-Eigenständiger Düsseldorfer U-Bahn-Monitor für das LCDWIKI E32R40T. Der ESP32 ruft den VRR direkt per HTTPS ab. Eine Bridge oder Home Assistant wird nicht benötigt.
+HeHeInfo zeigt Düsseldorfer Abfahrten und optional Werte aus Home Assistant auf dem 4-Zoll-Display des LCDWIKI E32R40T. Der ESP32 ruft den VRR direkt per HTTPS ab. Der Abfahrtsmonitor funktioniert eigenständig.
 
 ![Übersicht im Demo-Modus](docs/overview.png)
 
@@ -10,6 +10,25 @@ Tippe auf die obere oder untere Hälfte, um sechs Abfahrten zu sehen. Die Schalt
 ![Steinstraße mit Ausfall](docs/stein.png)
 
 Die Vorschauen stammen aus dem C++-Zeichencode mit simuliertem TFT. Farben und Rundungen können auf dem Panel abweichen. Die Beispieldaten sind fiktiv.
+
+## Zuhause mit Home Assistant
+
+![Zuhause mit simulierten Beispielwerten](docs/home.png)
+
+**Zuhause** links neben **Menü** öffnet die Kacheln aus beiden Abfahrtsansichten. **Abfahrten** führt sofort zur Übersicht. Nach 60 Sekunden ohne Berührung kehrt das Gerät automatisch dorthin zurück. Jede Berührung startet die Frist neu. Eingehende Daten ändern die Frist nicht.
+
+**Zuhause startet als Demo**, auch wenn der Abfahrtsmonitor bereits Live-Daten empfängt. **Kommen** und **Gehen** zeigen für vier Sekunden eine Bestätigung am Gerät. In der Demo wird keine Aktion an Home Assistant weitergegeben. Der VRR-Abruf läuft unabhängig weiter.
+
+### Später auf Home Assistant umstellen
+
+1. Im [Webmenü](http://heheinfo.local/) unter **Zuhause · Home Assistant** den Schlüssel kopieren. Der Login steht am Gerät unter **Menü → WLAN / Web**. Die Umschaltung ist in den Profilen Live und OTA verfügbar.
+2. In Home Assistants `secrets.yaml` die Zeile `heheinfo_auth: "Bearer DEIN_SCHLUESSEL"` ergänzen. Der Schlüssel bleibt über Neustarts erhalten. HTTP ist unverschlüsselt. Nur im vertrauten lokalen Netz verwenden.
+3. [Beispielautomation](docs/home-assistant.yaml) in die bestehende Konfiguration einfügen. Vorhandene Abschnitte zusammenführen. Entitäts-IDs und ggf. beide Geräteadressen anpassen. Das Beispiel erwartet Temperaturen in °C und relative Feuchte in Prozent. Für die optionalen Aktionen die eigenen HA-Skripte anstelle von `script.kommen` und `script.gehen` eintragen. Für eine reine Anzeige die zweite Automation weglassen.
+4. Konfiguration prüfen und Home Assistant neu starten. Im Webmenü **Live-Daten und Aktionen aktivieren** wählen. Die Wahl bleibt nach einem Neustart erhalten. **Zur Demo wechseln** verwirft ausstehende Aktionen. Die HA-Automationen bei längerem Demobetrieb deaktivieren.
+
+Die [RESTful Command Integration](https://www.home-assistant.io/integrations/rest_command/) sendet alle 30 Sekunden mit `POST /api/home` ein JSON-Array aus ein bis sechs Paaren, etwa `[["Wohnzimmer","21,4 °C|47 %"],["Wetter draussen","8,2 °C|Wolkig"]]`. Nach der Temperatur trennt `|` einen kurzen Zusatzwert ab. Pro Text sind 1–31 UTF-8-Bytes erlaubt, insgesamt höchstens 768 Bytes. Kurze Texte wählen, lange Anzeigen werden gekürzt oder Zusatzwerte bei Platzmangel ausgeblendet. Jede gültige Meldung ersetzt alle Kacheln. Nach zwei Minuten ohne Daten werden die Werte ausgeblendet. HTTP 204 bestätigt den Empfang, 400 meldet ungültige Daten, 401 einen falschen Schlüssel und 409 die aktive Demo.
+
+Die zweite Automation fragt alle drei Sekunden mit `POST /api/home/action` nach einer Aktion. Erst nach der ersten Abfrage nehmen die Tasten Live-Aufträge an. Nach zehn Sekunden ohne Abfrage sind sie gesperrt. Der ESP32 gibt jeden Tastendruck höchstens einmal aus. Während ein Auftrag wartet, bleibt ein weiterer Tastendruck wirkungslos. Nach acht Sekunden verfällt ein nicht abgeholter Auftrag. Die Rückmeldung am Display bestätigt die Übergabe an die HTTP-Antwort. Ob das Skript tatsächlich ausgeführt wurde, lässt sich in Home Assistant prüfen.
 
 ## Installation und erster Start
 
@@ -58,7 +77,9 @@ Beim Start versucht HeHeInfo zuerst das Hauptnetz. Ohne Verbindung wechselt es n
 
 ## Einstellungen am Display und im Browser
 
-Unten rechts auf **Menü** tippen. Mit **−** und **+** die Helligkeit für Tag und Nacht (1–255) und die Startstunden einstellen. Unter **VRR-Intervall (s)** lässt sich die Aktualisierung pro Station in 5-Sekunden-Schritten von 10 bis 60 Sekunden einstellen. Im Browser steht die Option unter **Anzeige → VRR-Aktualisierung**. Änderungen gelten nach dem Speichern ohne Neustart und bleiben beim Ausschalten erhalten. Der Tag beginnt vor der Nacht. **Speichern** übernimmt die Werte dauerhaft. **Abbruch** oder zwei Minuten ohne Berührung verwerfen offene Änderungen. Im Demomodus gilt die simulierte Uhrzeit.
+Unter **Menü** mit **−** und **+** das VRR-Intervall pro Station (10–60 Sekunden in 5er-Schritten) und die Rückkehrzeit von **Zuhause** (10–240 Sekunden in 10er-Schritten) einstellen. **Speichern** übernimmt die Werte dauerhaft. **Abbruch** oder zwei Minuten ohne Berührung verwerfen offene Änderungen.
+
+Im Browser unter **Anzeige** stehen beide Intervalle sowie die Helligkeit für Tag und Nacht (1–255) und deren Startstunden. Helligkeit und Startstunden lassen sich ausschließlich dort einstellen. Der Tag beginnt vor der Nacht. Im Demomodus gilt die simulierte Uhrzeit.
 
 Unter **Menü → WLAN / Web** stehen IP-Adresse und Web-Passwort. Im selben Netzwerk [heheinfo.local](http://heheinfo.local/) oder die angezeigte IP per HTTP öffnen. Benutzername ist `admin`. Das zufällige Web-Passwort wechselt nach jedem Neustart. Die Webseite zeigt das gespeicherte WLAN ohne dessen Passwort. Anzeige und WLAN lassen sich unabhängig speichern. Beim WLAN-Wechsel startet das Gerät neu.
 
@@ -97,7 +118,7 @@ pio run -d firmware -e e32r40t
 pio run -d firmware -e e32r40t -t upload --upload-port /dev/cu.usbserial-XXXX
 ```
 
-Ohne SSID meldet das Liveprofil „WLAN konfigurieren“. Über das Display lässt sich das Setup-Netz auch dann aktivieren.
+Ohne SSID meldet das Liveprofil „WLAN-Setup“. Über das Display lässt sich das Setup-Netz auch dann aktivieren.
 
 ### Firmware per Browser aktualisieren
 

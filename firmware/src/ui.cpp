@@ -69,7 +69,16 @@ void paint(int index,const Band &b) {
     dots(b.left,10,cy,back?356:360,amber,false,!footer);
     if (back) strip.drawRoundRect(375,4,99,39,5,amber);
     if (footer) {
-      dots(b.right,110,cy,264,!strncmp(b.right,"Stand ",6)?dim:amber,true);
+      char status[32];
+      strcpy(status,b.right);
+      // Keep the full warning in the compact footer, dropping its timestamp.
+      if (strlen(status)>13) {
+        char *space=strrchr(status,' ');
+        if (space && strchr(space,':')) *space=0;
+      }
+      dots(status,108,cy,156,!strncmp(status,"Stand ",6)?dim:amber,true);
+      strip.drawRoundRect(272,3,100,28,5,amber);
+      dots("Zuhause",281,cy,84,amber);
       strip.drawRoundRect(386,3,88,28,5,amber);
       dots("Menü",406,cy,62,amber);
     } else dots(b.right,back?379:100,cy,back?86:370,amber,true);

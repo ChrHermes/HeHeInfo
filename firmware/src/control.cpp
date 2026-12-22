@@ -7,6 +7,7 @@
 #include "control.h"
 #include "wifi_seed.h"
 #include "ui.h"
+#include "home.h"
 #include "panel.h"
 #include "net/web_ota.h"
 #include "net/web_auth.h"
@@ -52,7 +53,7 @@ void connectWifi() {
   else WiFi.begin(current.ssid,current.password);
   retry.started=millis();
 }
-String code, token;
+String code, token, homeKey;
 const char *apName="HeHeInfo-Setup";
 
 String randomCode() {
@@ -111,8 +112,18 @@ button{background:#ffb13e;color:#17130a;font-weight:700}small{color:#ddcfb6}p{ov
   number("Helligkeit bei Nacht (1–255)","night",current.night,1,255);
   number("Tag ab (Stunde)","start",current.start,0,22);
   number("Nacht ab (Stunde)","end",current.end,1,23);
+  number("Zuhause – zurück nach (Sekunden, 10–240)","home",current.homeSeconds,10,240,10);
   number("VRR-Aktualisierung (Sekunden, 10–60)","interval",current.interval,10,60,5);
-  html+="<button>Anzeige speichern</button></form></section><section><h2>WLAN</h2><p>Gespeichert: ";
+  html+="<button>Anzeige speichern</button></form></section>";
+#if !HEHE_DEMO
+  html+="<section><h2>Zuhause · Home Assistant</h2><form method=post action=/home-mode>"+hidden;
+  html+=home::demo?"<p>Demo aktiv. Aktionen werden simuliert.</p><button name=mode value=live>Live-Daten und Aktionen aktivieren</button>":
+    "<p>Live-Modus aktiv.</p><button name=mode value=demo>Zur Demo wechseln</button>";
+  html+="</form><p>POST /api/home · Bearer-Schlüssel für die Automation</p><p>";
+  html+=homeKey.length()?homeKey:String("Speicherfehler");
+  html+="</p><small>Nur im vertrauten Netz verwenden. Anleitung in der README.</small></section>";
+#endif
+  html+="<section><h2>WLAN</h2><p>Gespeichert: ";
   html+=*current.ssid?escaped(current.ssid):String("Kein Netzwerk");
   html+="</p><form method=post action=/wifi>"+hidden;
   html+=R"HTML(<label>Neues WLAN (2,4 GHz)<input required name=ssid maxlength=32 autocomplete=off></label>
@@ -147,8 +158,9 @@ void update(bool wifi) {
       return true;
     };
     if (!field("day",next.day)||!field("night",next.night)||!field("start",next.start)||
-        !field("end",next.end)||!field("interval",next.interval)||!next.valid())
-      return server.send(400,"text/plain","Helligkeit 1-255. Tag muss vor Nacht beginnen (0-23 Uhr). VRR-Intervall 10-60 Sekunden in 5er-Schritten.");
+        !field("end",next.end)||!field("interval",next.interval)||
+        !field("home",next.homeSeconds)||!next.valid())
+      return server.send(400,"text/plain","Helligkeit 1-255. Tag muss vor Nacht beginnen (0-23 Uhr). VRR 10-60 in 5er-Schritten. Zuhause 10-240 in 10er-Schritten.");
   }
   if (!save(next)) return server.send(500,"text/plain","Speichern fehlgeschlagen");
   if (wifi) {
@@ -192,6 +204,43 @@ void begin() {
     connectWifi();
   }
 #if !HEHE_DEMO
+  if (writable) {
+    homeKey=store.getString("homeKey","");
+    if (homeKey.length()!=32) {
+      homeKey=randomCode()+randomCode();
+      if (store.putString("homeKey",homeKey)!=32) homeKey="";
+    }
+  }
+  if (writable && homeKey.length() && store.getBool("homeLive",false)) home::setMode(false);
+  server.on("/home-mode",HTTP_POST,[]{
+    if (!auth()) return;
+    if (server.arg("token")!=token) return server.send(403,"text/plain","Seite neu laden");
+    String mode=server.arg("mode");
+    if (mode!="demo" && mode!="live") return server.send(400);
+    if (!homeKey.length() || !store.putBool("homeLive",mode=="live")) return server.send(500);
+    home::setMode(mode=="demo");
+    changed=true;
+    server.sendHeader("Location","/");
+    server.send(303);
+  });
+  server.on("/api/home/action",HTTP_POST,[]{
+    if (!homeKey.length() || server.header("Authorization")!="Bearer "+homeKey)
+      return server.send(401);
+    auto action=home::demo?home::Action::None:home::actions.poll(millis());
+    server.send(200,"application/json",action==home::Action::Come?R"({"action":"kommen"})":
+      action==home::Action::Leave?R"({"action":"gehen"})":R"({"action":""})");
+    changed=true;
+  });
+  server.on("/api/home",HTTP_POST,[]{
+    if (!homeKey.length() || server.header("Authorization")!="Bearer "+homeKey)
+      return server.send(401,"text/plain","Unauthorized");
+    if (home::demo) return server.send(409,"text/plain","Demo aktiv");
+    String body=server.arg("plain");
+    if (!home::data.update(body.c_str(),body.length(),millis()))
+      return server.send(400,"text/plain","Expected 1-6 [label,value] pairs");
+    changed=true;
+    server.send(204);
+  });
   stationWeb::begin(server,store,token,auth);
 #endif
   webOta::attach(server,code,token,restartAt);
@@ -281,15 +330,16 @@ bool tap(int x,int y) {
   } else if (y>=266) {
     if (x<232) view=View::Network;
     else if (x>=248) {
-      if (save(draft)) closeMenu();
+      Options next=current;
+      next.interval=draft.interval;
+      next.homeSeconds=draft.homeSeconds;
+      if (save(next)) closeMenu();
       else message="Speicherfehler";
     }
-  } else if (y>=48 && y<263 && x>=272 && (x<336 || x>=408)) {
-    int row=(y-48)/43;
-    uint8_t *values[]={&draft.day,&draft.night,&draft.start,&draft.end,&draft.interval};
-    int low[]={1,1,0,draft.start+1,10}, high[]={255,255,draft.end-1,23,60};
-    int step=(x<336?-1:1)*(row<2?10:row==4?5:1);
-    *values[row]=constrain(int(*values[row])+step,low[row],high[row]);
+  } else if (x>=272 && (x<336 || x>=408)) {
+    int direction=x<336?-1:1;
+    if (y>=72 && y<112) draft.interval=constrain(draft.interval+direction*5,10,60);
+    if (y>=144 && y<184) draft.homeSeconds=constrain(draft.homeSeconds+direction*10,10,240);
   }
   return true;
 }
@@ -318,10 +368,11 @@ void draw() {
     lcd.drawString("Setup-Netz nutzt dasselbe Passwort wie der Web-Login.",12,235,2);
     button(8,270,464,ap?"Setup-Netz ausschalten":"Setup-Netz einschalten");
   } else {
-    const char *labels[]={"Helligkeit Tag","Helligkeit Nacht","Tag ab (Uhr)","Nacht ab (Uhr)","VRR-Intervall (s)"};
-    int values[]={draft.day,draft.night,draft.start,draft.end,draft.interval};
-    for (int i=0;i<5;i++) {
-      int y=49+i*43;
+    const char *labels[]={"VRR-Intervall (s)","Zuhause-Timeout (s)"};
+    int values[]={draft.interval,draft.homeSeconds};
+    lcd.drawString("Helligkeit und Tag/Nacht-Zeiten unter WLAN / Web",12,219,2);
+    for (int i=0;i<2;i++) {
+      int y=72+i*72;
       lcd.drawString(labels[i],12,y+8,4);
       button(274,y,60,"-");
       lcd.drawCentreString(String(values[i]),371,y+8,4);
