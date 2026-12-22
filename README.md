@@ -78,7 +78,7 @@ Im Liveprofil gibt es unter **Haltestellen** zwei unabhängige Bereiche, **Oben*
 2. Einen U-Bahn-Halt auswählen und **Linien und Richtungen laden** drücken. Für die bestehende Haltestelle führt **Favorit wählen** direkt zur Linienauswahl.
 3. Eine Kombination aus Linie und Fahrziel oder **Kein Favorit** wählen und speichern. Die Änderung gilt nur für diese Displayhälfte und bleibt nach einem Neustart erhalten.
 
-Der Stern markiert die nächste passende Abfahrt in der ersten Zeile der Übersicht und der Detailansicht. Die übrigen Zeilen bleiben zeitlich sortiert. Im Beispiel steht die U72 nach Benrath trotz 16 Minuten Wartezeit oben.
+Das Herz markiert die nächste passende Abfahrt in der ersten Zeile der Übersicht und der Detailansicht. Die übrigen Zeilen bleiben zeitlich sortiert. Alle Texte verwenden dasselbe Zeichenraster. Lange Namen werden am Ende mit zwei Punkten gekürzt. Im Beispiel steht die U72 nach Benrath trotz 16 Minuten Wartezeit oben.
 
 ![Beispiel mit späterer Lieblingsfahrt](docs/favorite.png)
 
@@ -136,7 +136,7 @@ Beide Stationskennungen wurden am 21.12.2026 per [VRR OpenService](https://www.o
 | de:05111:18287 | Düsseldorf, Benrather Straße U | U72 Ratingen Mitte und D-Benrath Btf |
 | de:05111:18234 | Düsseldorf, Steinstr./Königsallee | U75 Neuss Hauptbahnhof und D-Vennhauser Allee |
 
-Die Abfrage lässt beide Richtungen zu und fordert mit inclMOT_2 je 20 Ereignisse an, mit Favorit oder zur Linienauswahl bis zu 40. Der Client prüft die Stations-ID, die Linienbezeichnung U plus Ziffern und die Produktklasse 2, sofern geliefert. Er sortiert nach Prognose, ersatzweise Sollzeit. Pro Station bleiben zwölf Einträge zum Nachrücken im Speicher. Die nächste Lieblingsfahrt wird unabhängig davon gespeichert.
+Die Abfrage lässt beide Richtungen zu und fordert mit inclMOT_2 je 20 Ereignisse an, mit Favorit oder zur Linienauswahl bis zu 40. Bei Verbindungsfehlern, HTTP 408, Serverfehlern oder ungültigen Antworten versucht das Gerät den Favoritenabruf einmal mit 20 Ereignissen. Eine spätere Lieblingsfahrt kann dann vorübergehend außerhalb des Zeitfensters liegen. Einzelne Fahrten ohne lesbare Zeit überspringt der Client. Fehlt bei allen passenden Fahrten die Zeit, bleibt die letzte gültige Liste erhalten und der Abruf gilt als fehlgeschlagen. Der Client prüft die Stations-ID, die Linienbezeichnung U plus Ziffern und die Produktklasse 2, sofern geliefert. Er sortiert nach Prognose, ersatzweise Sollzeit. Pro Station bleiben zwölf Einträge zum Nachrücken im Speicher. Die nächste Lieblingsfahrt wird unabhängig davon gespeichert.
 
 - Die Anzeige rundet auf volle Minuten auf. Eine Tilde markiert reine Sollzeiten. Abgefahrene Einträge verschwinden lokal.
 - Erkannte Ausfälle erscheinen zur Sollzeit mit „Ausfall“. Die Zeile ersetzt die Minutenangabe.

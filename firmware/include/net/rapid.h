@@ -78,6 +78,7 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
        DeserializationOption::NestingLimit(24)) || doc.overflowed() ||
        doc["locations"][0]["id"]!=id || !doc["stopEvents"].is<JsonArray>()) return false;
   Board next;
+  bool missingTime=false, validTime=false;
   for (JsonObjectConst e : doc["stopEvents"].as<JsonArrayConst>()) {
     const char *location=e["location"]["id"] | "";
     size_t n=strlen(id);
@@ -86,19 +87,24 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
     if (!tr["product"]["class"].isNull() && tr["product"]["class"]!=2) continue;
     const char *line=tr["disassembledName"] | (tr["number"] | "");
     if (!Route::subway(line)) continue;
-    if (choices) choices->add(line,tr["destination"]["name"] | "");
     Departure d{};
     d.cancelled=cancelled(e);
     time_t estimate=utc(e["departureTimeEstimated"]);
     time_t plan=utc(e["departureTimePlanned"]);
     d.predicted=estimate && !d.cancelled;
     d.when=d.predicted ? estimate : (plan ? plan : estimate);
-    if (!d.when) return false;
+    if (!d.when) {
+      missingTime=true;
+      continue;
+    }
+    validTime=true;
+    if (choices) choices->add(line,tr["destination"]["name"] | "");
     if (d.when<now) continue;
     strcpy(d.line,line);
     snprintf(d.destination,sizeof d.destination,"%s",tr["destination"]["name"] | "?");
     next.insert(d,favorite);
   }
+  if (missingTime && !validTime) return false;
   next.received=now;
   out=next;
   return true;

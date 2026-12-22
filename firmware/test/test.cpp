@@ -107,14 +107,16 @@ int main() {
   assert(!rapid::parse(bad,stations[0].id,now,b) && b.count==2);
   std::stringstream bulk;
   bulk<<R"({"locations":[{"id":"de:05111:18287"}],"stopEvents":[)";
-  for (int i=0;i<20;++i) {
+  for (int i=0;i<40;++i) {
     if (i) bulk<<",";
     bulk<<R"({"realtimeStatus":["MONITORED"],"location":{"id":"de:05111:18287:1:1"},
       "departureTimeEstimated":"2026-12-21T17:56:00Z","departureTimePlanned":"2026-12-21T17:57:00Z",
       "transportation":{"number":"U72","disassembledName":"U72","product":{"class":2},
       "destination":{"name":"Ratingen )"<<i<<R"("},"description":")"<<std::string(4096,'x')<<R"("}})";
   }
-  bulk<<"]}";
+  bulk<<R"(,{"transportation":{"number":"U73"}}]})";
+  std::stringstream noTime(R"({"locations":[{"id":"de:05111:18287"}],"stopEvents":[{"transportation":{"number":"U73"}}]})");
+  assert(!rapid::parse(noTime,stations[0].id,now,b) && b.count==2);
   assert(rapid::parse(bulk,stations[0].id,now,b) && b.count==12);
   Station hits[12]{};
   int hitCount=0;
@@ -128,18 +130,18 @@ int main() {
   assert(rapid::search(stops,hits,hitCount) && hitCount==2);
   assert(!strcmp(hits[0].id,"de:05111:18036") && !strcmp(hits[1].title,"Benrather Straße"));
   Choices choices;
-  choices.add("U72","Ratingen 19");
-  choices.add("U72","Ratingen 19");
+  choices.add("U72","Ratingen 39");
+  choices.add("U72","Ratingen 39");
   choices.add("U72","Gegenrichtung");
   choices.add("701","Tram");
   assert(choices.count==2);
   auto &favorite=choices.routes[1];
-  assert(favorite.matches("U72","Ratingen 19"));
+  assert(favorite.matches("U72","Ratingen 39"));
   std::stringstream later(bulk.str());
   Choices offered;
   assert(rapid::parse(later,stations[0].id,now,b,&favorite,&offered));
-  assert(offered.count==20 && b.count==12 && b.visible(0,now,&favorite)==&b.pinned);
-  assert(!strcmp(b.pinned.destination,"Ratingen 19") && b.visible(1,now,&favorite)==&b.rows[0]);
+  assert(offered.count==40 && b.count==12 && b.visible(0,now,&favorite)==&b.pinned);
+  assert(!strcmp(b.pinned.destination,"Ratingen 39") && b.visible(1,now,&favorite)==&b.rows[0]);
   assert(!b.visible(0,now+90,&favorite));
   Board sample;
   sample.received=now;
@@ -149,7 +151,7 @@ int main() {
   dep.when=now+20;
   sample.insert(dep,&favorite);
   assert(!sample.visible(0,now,&favorite) && sample.visible(1,now,&favorite)==&sample.rows[0]);
-  strcpy(dep.destination,"Ratingen 19");
+  strcpy(dep.destination,"Ratingen 39");
   dep.when=now+60;
   sample.insert(dep,&favorite);
   dep.when=now+80;
@@ -217,6 +219,20 @@ int main() {
   assert(memcmp(overview,screen.screen,144*sizeof overview[0]));
   assert(!memcmp(overview[144],screen.screen[144],144*sizeof overview[0]));
   screen.save(".build/favorite.ppm");
+  auto checkGlyph=[&](int x,int y,const uint8_t (&columns)[5]) {
+    for (int dx=0;dx<10;++dx)
+      for (int dy=0;dy<16;++dy)
+        assert(bool(screen.screen[y+dy][x+dx])==bool(columns[dx/2] & (1<<(dy/2))));
+  };
+  checkGlyph(10+14*12,8,{0x7e,0x01,0x49,0x49,0x36}); // ß in Benrather Straße
+  checkGlyph(9,42,{0x1c,0x3e,0x7c,0x3e,0x1c});
+  nav.tap(20,20,0);
+  draw();
+  checkGlyph(9,61,{0x1c,0x3e,0x7c,0x3e,0x1c});
+  strcpy(stations[0].favorite.destination,"D-Nicht im Fahrplan");
+  draw();
+  checkGlyph(9,61,{0x1c,0x3e,0x7c,0x3e,0x1c});
+  nav.tap(420,20,12);
   stations[0]=defaults[0];
   draw();
   assert(!memcmp(overview,screen.screen,sizeof overview));

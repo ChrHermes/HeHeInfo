@@ -1,6 +1,7 @@
 #include "settings.h"
 #if !HEHE_DEMO
 #include <Arduino.h>
+#include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include "net/trusted_roots.h"
@@ -51,14 +52,14 @@ static String encode(const char *text) {
   return result;
 }
 
-static bool request(const Station *stop,Board &out,Choices *choices=nullptr) {
+static bool request(const Station *stop,Board &out,Choices *choices=nullptr,int limit=40,bool *retry=nullptr) {
   const char *id=stop?stop->id:"Suche";
   String url="https://openservice.vrr.de/openservice/";
   if (stop) {
     url+="XML_DM_REQUEST?outputFormat=rapidJSON&version=11.0.6.72&type_dm=stop&name_dm=";
     url+=id;
     url+="&mode=direct&useRealtime=1&includedMeans=checkbox&inclMOT_2=on&limit=";
-    url+=(choices || *stop->favorite.line)?"40":"20";
+    url+=String(limit);
   } else {
     url+="XML_STOPFINDER_REQUEST?outputFormat=rapidJSON&locationServerActive=1&anyObjFilter_sf=2&anyMaxSizeHitList=12&type_sf=any&name_sf=";
     url+=encode(lookup.query);
@@ -78,16 +79,25 @@ static bool request(const Station *stop,Board &out,Choices *choices=nullptr) {
     ok=stop ? rapid::parse(reader,id,time(nullptr),out,&stop->favorite,choices)
             : rapid::search(reader,lookup.stops,lookup.count);
   }
+  // Only retry transport failures, timeouts, server errors and invalid payloads.
+  if (retry) *retry=code<0 || code==408 || code>=500 || (code==200 && !ok);
   socket.stop();
   http.end();
-  Serial.printf("%s HTTP %d %s, heap %u, stack %u\n",id,code,
-                ok?"OK":"Fehler",ESP.getFreeHeap(),uxTaskGetStackHighWaterMark(nullptr));
+  Serial.printf("%s HTTP %d %s, limit %d, heap %u, stack %u\n",id,code,
+                ok?"OK":"Fehler",stop?limit:12,ESP.getFreeHeap(),uxTaskGetStackHighWaterMark(nullptr));
   if (ok && stop) Serial.printf("%s: %d Abfahrten, erste Linie %s\n",id,out.count,
                         out.count ? out.rows[0].line : "-");
   return ok;
 }
 bool fetchBoard(const Station &stop,Board &out) {
-  if (!request(&stop,out)) return false;
+  bool retry=false;
+  bool favorite=*stop.favorite.line;
+  if (!request(&stop,out,nullptr,favorite?40:20,&retry)) {
+    if (!favorite || !retry || WiFi.status()!=WL_CONNECTED) return false;
+    Serial.printf("%s: erneuter Abruf mit 20 Ereignissen\n",stop.id);
+    delay(250);
+    if (!request(&stop,out,nullptr,20)) return false;
+  }
   out.received=time(nullptr); // Timestamp the completed, validated response.
   return true;
 }
