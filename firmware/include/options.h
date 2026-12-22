@@ -39,15 +39,18 @@ inline bool restoreOptions(Options &target,const void *bytes,size_t size) {
 }
 
 struct PollSchedule {
-  uint32_t last[2]{};
+  uint32_t last[2]{}, finished[2]{};
+  void complete(int station,uint32_t now) { finished[station]=now; }
   bool pending[2]={true,true};
   int next=0;
   int take(uint32_t now,uint32_t intervalMs) {
     for (int n=0;n<2;++n) {
       int i=(next+n)%2;
-      if (!pending[i] && now-last[i]<intervalMs) continue;
+      // Respect the configured start interval and leave ten seconds after
+      // the previous response, even if the request itself was slow.
+      if (!pending[i] && (now-last[i]<intervalMs || now-finished[i]<10000)) continue;
       pending[i]=false;
-      last[i]=now;
+      last[i]=finished[i]=now;
       next=1-i;
       return i;
     }

@@ -78,7 +78,7 @@ Im Liveprofil gibt es unter **Haltestellen** zwei unabhängige Bereiche, **Oben*
 2. Einen U-Bahn-Halt auswählen und **Linien und Richtungen laden** drücken. Für die bestehende Haltestelle führt **Favorit wählen** direkt zur Linienauswahl.
 3. Eine Kombination aus Linie und Fahrziel oder **Kein Favorit** wählen und speichern. Die Änderung gilt nur für diese Displayhälfte und bleibt nach einem Neustart erhalten.
 
-Das Herz markiert die nächste passende Abfahrt in der ersten Zeile der Übersicht und der Detailansicht. Die übrigen Zeilen bleiben zeitlich sortiert. Alle Texte verwenden dasselbe Zeichenraster. Lange Namen werden am Ende mit zwei Punkten gekürzt. Im Beispiel steht die U72 nach Benrath trotz 16 Minuten Wartezeit oben.
+Das Herz markiert die nächste passende Abfahrt in der ersten Zeile der Übersicht und der Detailansicht. Die übrigen Zeilen bleiben zeitlich sortiert. Alle Texte verwenden dasselbe Zeichenraster. Die Stationsnamen sind um einen Pixel verstärkt. Lange Namen werden am Ende mit zwei Punkten gekürzt. Im Beispiel steht die U72 nach Benrath trotz 16 Minuten Wartezeit oben.
 
 ![Beispiel mit späterer Lieblingsfahrt](docs/favorite.png)
 
@@ -136,11 +136,17 @@ Beide Stationskennungen wurden am 21.12.2026 per [VRR OpenService](https://www.o
 | de:05111:18287 | Düsseldorf, Benrather Straße U | U72 Ratingen Mitte und D-Benrath Btf |
 | de:05111:18234 | Düsseldorf, Steinstr./Königsallee | U75 Neuss Hauptbahnhof und D-Vennhauser Allee |
 
-Die Abfrage lässt beide Richtungen zu und fordert mit inclMOT_2 je 20 Ereignisse an, mit Favorit oder zur Linienauswahl bis zu 40. Bei Verbindungsfehlern, HTTP 408, Serverfehlern oder ungültigen Antworten versucht das Gerät den Favoritenabruf einmal mit 20 Ereignissen. Eine spätere Lieblingsfahrt kann dann vorübergehend außerhalb des Zeitfensters liegen. Einzelne Fahrten ohne lesbare Zeit überspringt der Client. Fehlt bei allen passenden Fahrten die Zeit, bleibt die letzte gültige Liste erhalten und der Abruf gilt als fehlgeschlagen. Der Client prüft die Stations-ID, die Linienbezeichnung U plus Ziffern und die Produktklasse 2, sofern geliefert. Er sortiert nach Prognose, ersatzweise Sollzeit. Pro Station bleiben zwölf Einträge zum Nachrücken im Speicher. Die nächste Lieblingsfahrt wird unabhängig davon gespeichert.
+Der ESP32 fordert die VRR-Antwort mit gzip an. Für komprimierte Antworten akzeptiert er einen einzelnen gzip-Datenstrom mit Standardkopf, maximal 20 KiB komprimiert und 256 KiB entpackt. Er prüft die Länge und CRC32, bevor er die Abfahrten übernimmt. Das Entpacken nutzt ein 32-KiB-Fenster. Unkomprimierte Antworten liest er direkt aus dem HTTP-Datenstrom.
 
-- Die Anzeige rundet auf volle Minuten auf. Eine Tilde markiert reine Sollzeiten. Abgefahrene Einträge verschwinden lokal.
-- Erkannte Ausfälle erscheinen zur Sollzeit mit „Ausfall“. Die Zeile ersetzt die Minutenangabe.
-- Das Gerät fragt jede Station standardmäßig alle 10 Sekunden ab. Es verarbeitet die beiden Anfragen nacheinander. Bei langsamer Verbindung kann der Abstand größer werden. Fehler lassen die letzte gültige Liste erhalten. Nach 90 Sekunden werden die Zeiten ausgeblendet. Die Fußzeile zeigt die Sekunden seit dem letzten erfolgreichen Abruf, etwa „vor 32 s aktualisiert“. Die Übersicht verwendet den jüngsten Erfolg einer der beiden Stationen, die Detailansicht nur den der gewählten Haltestelle. Bei Fehlern bleibt eine Warnung sichtbar.
+Die Abfrage lässt beide Richtungen zu und fordert mit inclMOT_2 je 20 Ereignisse an, mit Favorit oder zur Linienauswahl bis zu 40. Bei Verbindungsfehlern, HTTP 408, Serverfehlern oder ungültigen Antworten versucht das Gerät den Favoritenabruf beim nächsten regulären Termin einmal mit 20 Ereignissen. Eine spätere Lieblingsfahrt kann dann vorübergehend außerhalb des Zeitfensters liegen. Einzelne Fahrten ohne lesbare Zeit überspringt der Client. Fehlt bei allen passenden Fahrten die Zeit, bleibt die letzte gültige Liste erhalten und der Abruf gilt als fehlgeschlagen. Der Client prüft die Stations-ID, die Linienbezeichnung U plus Ziffern und die Produktklasse 2, sofern geliefert. Er sortiert nach Prognose, ersatzweise Sollzeit. Pro Station bleiben zwölf Einträge zum Nachrücken im Speicher. Die nächste Lieblingsfahrt wird unabhängig davon gespeichert.
+
+- Die Anzeige zeigt volle verbleibende Minuten. Bei 60 bis 119 Sekunden steht „1“, unter 60 Sekunden „sofort“. Eine Tilde vor der Minutenzahl markiert reine Sollzeiten.
+- Verschwindet eine Fahrt während „sofort“ aus der Antwort, bleibt sie bis 30 Sekunden nach der zuletzt gemeldeten Abfahrtszeit sichtbar. Das gilt auch für Favoriten. Der Puffer ist keine Bestätigung, dass der Zug noch am Bahnsteig steht. Neue Prognosen und erkannte Ausfälle haben Vorrang. „Ausfall“ erscheint anstelle der Zeit und erhält keinen Puffer.
+- Das Gerät fragt beide Stationen nacheinander ab. Pro Station wartet es nach dem Abschluss eines Abrufs mindestens zehn Sekunden bis zum nächsten Start. Das eingestellte Intervall gilt zusätzlich als Mindestabstand der Startzeiten. Ziel sind bei Standardeinstellung 10 bis 15 Sekunden pro Station. Langsame Antworten können den Abstand verlängern.
+- Die Uhr läuft sekundengenau. Der gedimmte Hinweis „Stand 18:41“ zeigt die Uhrzeit des letzten erfolgreichen Abrufs minutengenau. In der Übersicht zählt der jüngste Abruf beider Stationen, in der Detailansicht nur die gewählte Station. Bei Fehlern bleibt die letzte gültige Liste erhalten. Nach 90 Sekunden werden die Zeiten ausgeblendet. Warnungen erscheinen in voller Helligkeit.
+
+![Anzeige mit sofortiger Abfahrt, Sekunden und Datenstand](docs/age.png)
+
 - Nach dem Start wartet HTTPS auf eine plausible Systemzeit. Nach der WLAN-Verbindung liefern der NTP-Pool (`pool.ntp.org`, `0.pool.ntp.org`, `1.pool.ntp.org`) und die POSIX-Regel für Europe/Berlin die Ortszeit inklusive Sommerzeit. Für die Abfahrten rechnet die Firmware in UTC.
 
 ## Aufbau und Tests
@@ -153,7 +159,7 @@ Wie bei DeskJockey liegen PlatformIO und Arduino-Code in `firmware/`. Das Projek
 | src/control.cpp und include/options.h | Displaymenü, Webformulare, NVS, WLAN und Reconnect |
 | src/net/station_web.cpp und include/stations.h | Haltestellensuche, Linienauswahl und getrennte Favoriten |
 | src/net/service.cpp | NTP, OTA und getrennte FreeRTOS-Queues |
-| src/net/vrr.cpp und include/net/rapid.h | TLS mit CA-Prüfung, HTTP/1.0, gefiltertes Stream-Parsing mit 32 KiB Dokumentbudget |
+| src/net/vrr.cpp und include/net/rapid.h | TLS mit CA-Prüfung, HTTP/1.1, gefiltertes Stream-Parsing mit 32 KiB Dokumentbudget |
 | include/model.h | Abfahrten, Ablaufzeiten und Navigation über Page und Navigation |
 | src/ui.cpp | Geänderte Zeilen über einen 480 × 48 Pixel großen 8-Bit-Puffer zeichnen |
 | src/main.cpp | Eingabe, nicht blockierender Empfang und Render-Takt |
@@ -167,4 +173,4 @@ Nach dem Demo-Build mit einem C++14-Compiler testen.
 python3 scripts/check_vrr.py
 ```
 
-Der erste Befehl läuft offline und schreibt fünf PPM-Bilder nach `.build/`. Er prüft unter anderem die Referenzdaten, große irrelevante JSON-Felder, Prognosen, Ausfälle, Alterung, die 30-Sekunden-Grenze über einen millis-Überlauf und den pixelgleichen Rückweg aus beiden Ansichten. Der zweite Befehl benötigt Internet. Der ESP32 hat im Liveprofil beide Stationen in drei aufeinanderfolgenden Abrufzyklen erfolgreich aktualisiert. Die aktualisierte Live-Firmware hat das gespeicherte WLAN übernommen und beide Standardstationen im 10-Sekunden-Takt abgerufen. Der Web-Login ist erreichbar. Die Bedienung der neuen Einstellungen, die Sichtprüfung der Fußzeile am Panel und die OTA-Installation stehen noch aus.
+Der erste Befehl läuft offline und schreibt fünf PPM-Bilder nach `.build/`. Er prüft unter anderem die Minutengrenzen, fehlende und korrigierte Favoritenfahrten, Ausfälle, Alterung, die Abstände der VRR-Abrufe über einen millis-Überlauf und den pixelgleichen Rückweg aus beiden Ansichten. Der zweite Befehl benötigt Internet. Messergebnisse und offene Prüfungen stehen in der [Hardware-Prüfliste](docs/HARDWARE.md).

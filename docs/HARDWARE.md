@@ -19,6 +19,12 @@ Die Konfiguration geht von mindestens 4 MiB Flash aus. min_spiffs.csv enthält z
 
 ESP32-D0WD-V3 mit 4 MiB Flash. Das Liveprofil wurde mit 115200 Baud übertragen und verifiziert. Nach dem Neustart lud der Controller das WLAN aus NVS. Die Ortszeit war nach rund sieben Sekunden verfügbar. Nach der Umstellung auf gepuffertes Lesen lieferten beide VRR-Stationen in drei aufeinanderfolgenden Abrufen im Abstand von 30 Sekunden jeweils HTTP 200 und zwölf verarbeitete Abfahrten. Die Weboberfläche verlangte unter heheinfo.local eine Anmeldung. Sichtprüfung, Touch und Langzeittest bleiben offen.
 
+## Gerätetest vom 22.12.2026
+
+Das per USB verifizierte Liveprofil lud das gespeicherte WLAN und die Ortszeit. In zwei Messläufen mit gzip gelangen alle 33 VRR-Abrufe (Benrather Straße mit Limit 20, Steinstraße / Königsallee mit Favorit und Limit 40). Gemessen wurden die Abstände zwischen abgeschlossenen Abrufen derselben Station ohne Neustart dazwischen. Von 29 Abständen lagen 22 im Zielbereich von 10 bis 15 Sekunden. Der Median betrug 13,31 Sekunden, die Spanne 12,97 bis 16,71 Sekunden. Im zweiten Lauf pendelte sich der freie Heap zum Ende bei rund 168 kB ein.
+
+Die Vorschauen und Tests prüfen „sofort“, den 30-Sekunden-Puffer bei fehlender Fahrt, geänderte Prognosen, Ausfälle, die verstärkten Überschriften und die Statuszeile. Der Vergleich mit echten Abfahrten am Bahnsteig und die Sichtprüfung am Panel stehen aus.
+
 ## Weitere Prüfpunkte
 
 1. Platinenbezeichnung und Flashgröße prüfen. Demo per USB installieren, Querformat, Schwarz und Orange kontrollieren. Bei Bildfehlern zuerst Boardtyp und SPI-Takt prüfen.

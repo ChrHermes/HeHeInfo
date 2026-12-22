@@ -78,6 +78,15 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
        DeserializationOption::NestingLimit(24)) || doc.overflowed() ||
        doc["locations"][0]["id"]!=id || !doc["stopEvents"].is<JsonArray>()) return false;
   Board next;
+  // A trip may disappear from the feed shortly before its departure minute.
+  // Keep the original deadline, never extend it on subsequent refreshes.
+  bool keep[Board::capacity]{};
+  if (!choices && out.received && !out.stale(now)) {
+    for (int i=0;i<out.count;++i) {
+      const auto &old=out.rows[i];
+      keep[i]=!old.cancelled && old.visible(now) && old.minutes(now)==0;
+    }
+  }
   bool missingTime=false, validTime=false;
   for (JsonObjectConst e : doc["stopEvents"].as<JsonArrayConst>()) {
     const char *location=e["location"]["id"] | "";
@@ -91,6 +100,7 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
     d.cancelled=cancelled(e);
     time_t estimate=utc(e["departureTimeEstimated"]);
     time_t plan=utc(e["departureTimePlanned"]);
+    d.planned=plan;
     d.predicted=estimate && !d.cancelled;
     d.when=d.predicted ? estimate : (plan ? plan : estimate);
     if (!d.when) {
@@ -99,12 +109,15 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
     }
     validTime=true;
     if (choices) choices->add(line,tr["destination"]["name"] | "");
-    if (d.when<now) continue;
     strcpy(d.line,line);
     snprintf(d.destination,sizeof d.destination,"%s",tr["destination"]["name"] | "?");
-    next.insert(d,favorite);
+    for (int i=0;i<out.count;++i)
+      if (keep[i] && out.rows[i].sameTrip(d)) keep[i]=false;
+    if (d.visible(now)) next.insert(d,favorite);
   }
   if (missingTime && !validTime) return false;
+  for (int i=0;i<out.count;++i)
+    if (keep[i]) next.insert(out.rows[i],favorite);
   next.received=now;
   out=next;
   return true;

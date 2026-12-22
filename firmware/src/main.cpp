@@ -37,13 +37,12 @@ void loop() {
 #if !HEHE_DEMO
   if (running) for (int i=0;i<2;++i) dirty |= receiveBoard(i,boards[i]);
 #endif
-  if (refresh.due(ms,dirty,true)) {
+  time_t now=HEHE_DEMO ? 1797874920+ms/1000 : time(nullptr);
+  if (refresh.due(now,dirty)) {
 #if HEHE_DEMO
-    time_t now=1797874920+ms/1000;
     demo(boards,now);
     const char *status="DEMO";
 #else
-    time_t now=time(nullptr);
     char age[32];
     updateStatus(age,nav,boards,now,connected());
     const char *status=!running?"Startfehler":!*control::current.ssid?"WLAN konfigurieren":
@@ -60,7 +59,7 @@ void loop() {
       firstFrame=false;
     }
     dirty=false;
-    refresh.committed(ms);
+    refresh.committed(now);
   }
   delay(10);
 }

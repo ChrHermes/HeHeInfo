@@ -1,5 +1,6 @@
 #include "net/rapid.h"
 #include "ui.h"
+#include "render_clock.h"
 #include "demo.h"
 #include "panel.h"
 #include "options.h"
@@ -18,6 +19,19 @@ int main() {
   assert(schedule.take(base+12500,10000)==1);
   assert(schedule.take(base+30000,10000)==0);
   assert(schedule.take(base+45000,10000)==1); // long fetch cannot starve the other stop
+
+  PollSchedule delayed;
+  assert(delayed.take(base,10000)==0);
+  delayed.complete(0,base+4200);
+  assert(delayed.take(base+4200,10000)==1);
+  delayed.complete(1,base+7800);
+  assert(delayed.take(base+14199,10000)==-1);
+  assert(delayed.take(base+14200,10000)==0);
+  assert(delayed.take(base+17799,10000)==-1);
+  assert(delayed.take(base+17800,10000)==1);
+  heheinfo::RenderClock clock;
+  clock.committed(42);
+  assert(!clock.due(42,false) && clock.due(42,true) && clock.due(43,false));
 
   ImageCheck image;
   uint8_t header[36]={0xe9};
@@ -102,7 +116,7 @@ int main() {
   assert(b.count==2 && b.rows[0].cancelled && b.rows[1].minutes(now)==6);
   assert(!strcmp(b.rows[1].destination,"Mitte"));
   assert(b.visible(0,now+89) && !b.visible(0,now+90));
-  assert(b.visible(0,now+89)->minutes(now+89)==1);
+  assert(b.visible(0,now+89)->minutes(now+89)==0);
   std::stringstream bad("{}");
   assert(!rapid::parse(bad,stations[0].id,now,b) && b.count==2);
   std::stringstream bulk;
@@ -159,29 +173,71 @@ int main() {
   assert(sample.visible(0,now,&favorite)->when==now+60);
   assert(sample.visible(1,now,&favorite)->when==now+20);
   assert(sample.visible(2,now,&favorite)->when==now+80);
-  assert(sample.visible(0,now+61,&favorite)->when==now+80);
-  assert(!sample.visible(1,now+61,&favorite));
+  assert(sample.visible(0,now+61,&favorite)->when==now+60);
+  assert(sample.visible(1,now+61,&favorite)->when==now+80);
+  assert(!sample.visible(2,now+61,&favorite));
+
+  // The feed can drop the imminent favorite, leaving only the next cycle.
+  Board live;
+  Route route{"U72","Mitte"};
+  auto refresh=[&](Board &out,int seconds,const char *extra) {
+    std::stringstream response;
+    response<<R"({"locations":[{"id":"de:05111:18287"}],"stopEvents":[)"
+            <<extra<<R"({"transportation":{"number":"U72","destination":{"name":"Mitte"}},
+                        "departureTimePlanned":"2026-12-21T18:03:00Z"}]})";
+    assert(rapid::parse(response,stations[0].id,now+seconds,out,&route));
+  };
+  refresh(live,0,R"({"transportation":{"number":"U72","destination":{"name":"Mitte"}},
+                     "departureTimePlanned":"2026-12-21T17:43:00Z"},)");
+  assert(live.pinned.minutes(now)==1 && live.pinned.minutes(now+1)==0);
+  assert(live.rows[1].minutes(now+1)==20);
+  Board repeated=live;
+  refresh(repeated,75,R"({"transportation":{"number":"U72","destination":{"name":"Mitte"}},
+                          "departureTimePlanned":"2026-12-21T17:43:00Z"},)");
+  assert(repeated.count==2 && repeated.pinned.when==now+60);
+  assert(repeated.visible(0,now+90)->when==now+60);
+  assert(repeated.visible(0,now+91)->when==now+1260);
+  assert(!repeated.visible(0,now+165));
+  Board changed=live;
+  refresh(changed,10,R"({"transportation":{"number":"U72","destination":{"name":"Mitte"}},
+                         "departureTimePlanned":"2026-12-21T17:43:00Z",
+                         "departureTimeEstimated":"2026-12-21T17:46:00Z"},)");
+  assert(changed.count==2 && changed.pinned.when==now+240);
+  changed=live;
+  refresh(changed,20,R"({"transportation":{"number":"U72","destination":{"name":"Mitte"}},
+                         "departureTimePlanned":"2026-12-21T17:43:00Z","isCancelled":true},)");
+  assert(changed.count==2 && changed.pinned.cancelled);
+  assert(changed.visible(0,now+61,&route)->when==now+1260);
+  for (int seconds:{12,24,36,48,60,72,84,90}) {
+    refresh(live,seconds,"");
+    assert(live.count==2 && live.visible(0,now+seconds,&route)->when==now+60);
+    assert(live.visible(1,now+seconds,&route)->when==now+1260);
+    assert(!live.visible(2,now+seconds,&route));
+  }
+  assert(live.visible(0,now+91,&route)->when==now+1260);
+  refresh(live,96,"");
+  assert(live.count==1 && live.pinned.when==now+1260);
   Board boards[2];
   demo(boards,now);
   Navigation nav;
   auto &screen=panel::strip;
   char age[32];
   boards[0].received=now-32;
-  boards[1].received=now-7;
+  boards[1].received=now;
   updateStatus(age,nav,boards,now,true);
-  assert(!strcmp(age,"vor 7 s aktualisiert"));
+  assert(!strcmp(age,"Stand 18:42"));
   nav.page=Page::Detail;
   updateStatus(age,nav,boards,now,true);
-  assert(!strcmp(age,"vor 32 s aktualisiert"));
+  assert(!strcmp(age,"Stand 18:41"));
   updateStatus(age,nav,boards,now,false);
-  assert(!strcmp(age,"Offline | vor 32 s"));
+  assert(!strcmp(age,"Offline 18:41"));
   boards[0].failed=true;
   updateStatus(age,nav,boards,now,true);
-  assert(!strcmp(age,"VRR-Fehler | vor 32 s"));
+  assert(!strcmp(age,"VRR-Fehler 18:41"));
   demo(boards,now);
   nav.page=Page::Overview;
   updateStatus(age,nav,boards,now,true);
-  assert(!strcmp(age,"gerade aktualisiert"));
+  assert(!strcmp(age,"Stand 18:42"));
   auto draw=[&](){render(nav,boards,now,"DEMO");};
   draw();draw();
   assert(screen.pushes==9);
@@ -219,12 +275,13 @@ int main() {
   assert(memcmp(overview,screen.screen,144*sizeof overview[0]));
   assert(!memcmp(overview[144],screen.screen[144],144*sizeof overview[0]));
   screen.save(".build/favorite.ppm");
-  auto checkGlyph=[&](int x,int y,const uint8_t (&columns)[5]) {
+  auto checkGlyph=[&](int x,int y,const uint8_t (&columns)[5],bool bold=false) {
     for (int dx=0;dx<10;++dx)
       for (int dy=0;dy<16;++dy)
-        assert(bool(screen.screen[y+dy][x+dx])==bool(columns[dx/2] & (1<<(dy/2))));
+        assert(bool(screen.screen[y+dy][x+dx])==
+          bool((columns[dx/2] | (bold && dx ? columns[(dx-1)/2] : 0)) & (1<<(dy/2))));
   };
-  checkGlyph(10+14*12,8,{0x7e,0x01,0x49,0x49,0x36}); // ß in Benrather Straße
+  checkGlyph(10+14*12,8,{0x7e,0x01,0x49,0x49,0x36},true); // ß in Benrather Straße
   checkGlyph(9,42,{0x1c,0x3e,0x7c,0x3e,0x1c});
   nav.tap(20,20,0);
   draw();
@@ -236,7 +293,21 @@ int main() {
   stations[0]=defaults[0];
   draw();
   assert(!memcmp(overview,screen.screen,sizeof overview));
-  render(nav,boards,now,"vor 32 s aktualisiert");
+  demo(boards,now);
+  strcpy(stations[0].favorite.line,"U72");
+  strcpy(stations[0].favorite.destination,"Ratingen Mitte");
+  boards[0].rows[0].when=now+60;
+  boards[0].received=boards[1].received=now-16;
+  updateStatus(age,nav,boards,now+17,true);
+  render(nav,boards,now+17,age);
+  assert(!strcmp(age,"Stand 18:41"));
+  int pushes=screen.pushes;
+  render(nav,boards,now+18,age);
+  assert(screen.pushes==pushes+1); // only the clock band changed
+  checkGlyph(400,42,{0x48,0x54,0x54,0x54,0x24}); // sofort
+  checkGlyph(94,297,{0x36,0x49,0x49,0x49,0x36}); // 18:42:18
+  assert(screen.screen[299][242]==0x92A2); // muted Stand, bright clock
+  assert(screen.screen[299][94]==0xFC66);
   screen.save(".build/age.ppm");
   puts("OK: VRR, Haltestellen, Favoriten, Zeit, Navigation, Rendering");
 }

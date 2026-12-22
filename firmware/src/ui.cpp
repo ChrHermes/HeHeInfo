@@ -31,7 +31,7 @@ constexpr char heart[]="\x03"; // Filled CP437 heart
 // The built-in beta has a middle bar that closes both counters.
 constexpr uint8_t sharpS[]={0x7e,0x01,0x49,0x49,0x36};
 
-void dots(const char *s,int x,int cy,int width,uint16_t color,bool right=false) {
+void dots(const char *s,int x,int cy,int width,uint16_t color,bool right=false,bool bold=false) {
   uint8_t codes[48];
   int count=0;
   while (*s && count<48) codes[count++]=glyph(s);
@@ -46,7 +46,7 @@ void dots(const char *s,int x,int cy,int width,uint16_t color,bool right=false) 
       uint8_t bits=codes[i]==225?sharpS[col]:font[5*codes[i]+col];
       for (int row=0;row<8;++row)
         if (bits & (1<<row))
-          strip.fillRect(x+col*scale,cy+(row-4)*scale,scale,scale,color);
+          strip.fillRect(x+col*scale,cy+(row-4)*scale,scale+int(bold),scale,color);
     }
 }
 
@@ -66,10 +66,10 @@ void paint(int index,const Band &b) {
   } else {
     bool footer=b.style==Band::Footer, back=b.style==Band::Back;
     strip.drawFastHLine(8,footer?0:b.height-1,464,dim);
-    dots(b.left,10,cy,back?356:360,amber);
+    dots(b.left,10,cy,back?356:360,amber,false,!footer);
     if (back) strip.drawRoundRect(375,4,99,39,5,amber);
     if (footer) {
-      dots(b.right,110,cy,264,amber,true);
+      dots(b.right,110,cy,264,!strncmp(b.right,"Stand ",6)?dim:amber,true);
       strip.drawRoundRect(386,3,88,28,5,amber);
       dots("Menü",406,cy,62,amber);
     } else dots(b.right,back?379:100,cy,back?86:370,amber,true);
@@ -88,19 +88,11 @@ void updateStatus(char (&text)[32],const Navigation &nav,const Board *boards,tim
     strcpy(text,!online?"WLAN offline":warning?warning:"VRR ...");
     return;
   }
-  unsigned long seconds=now-last;
-  if (!warning) {
-    if (!seconds) strcpy(text,"gerade aktualisiert");
-    else snprintf(text,sizeof text,"vor %lu s aktualisiert",seconds);
-  } else if (seconds<1000) {
-    snprintf(text,sizeof text,"%s | vor %lu s",warning,seconds);
-  } else {
-    tm local{};
-    localtime_r(&last,&local);
-    char stamp[9];
-    strftime(stamp,sizeof stamp,"%H:%M:%S",&local);
-    snprintf(text,sizeof text,"%s | %s",warning,stamp);
-  }
+  tm local{};
+  localtime_r(&last,&local);
+  char stamp[6];
+  strftime(stamp,sizeof stamp,"%H:%M",&local);
+  snprintf(text,sizeof text,"%s %s",warning?warning:"Stand",stamp);
 }
 
 void invalidateDisplay() {
@@ -139,7 +131,7 @@ void render(const Navigation &nav,const Board *boards,time_t now,const char *sta
         snprintf(row.left,sizeof row.left,"%s%s",pinned?heart:"",d->line);
         snprintf(row.middle,sizeof row.middle,"%s",shortDestination(d->destination));
         if (d->cancelled) strcpy(row.right,"Ausfall");
-        else if (d->minutes(now)==0) strcpy(row.right,"jetzt");
+        else if (d->minutes(now)==0) strcpy(row.right,"sofort");
         else snprintf(row.right,sizeof row.right,"%s%d",d->predicted?"":"~",d->minutes(now));
       } else if (pinned) {
         snprintf(row.left,sizeof row.left,"%s%s",heart,fav.line);
@@ -158,8 +150,8 @@ void render(const Navigation &nav,const Board *boards,time_t now,const char *sta
   footer.height=32;
   tm local{};
   if (now>=1700000000 && localtime_r(&now,&local))
-    strftime(footer.left,sizeof footer.left,"%H:%M",&local);
-  else strcpy(footer.left,"--:--");
+    strftime(footer.left,sizeof footer.left,"%H:%M:%S",&local);
+  else strcpy(footer.left,"--:--:--");
   snprintf(footer.right,sizeof footer.right,"%s",status);
   paint(8,footer);
 }

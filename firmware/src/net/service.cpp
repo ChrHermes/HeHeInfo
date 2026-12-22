@@ -17,6 +17,7 @@ void worker(void *) {
   bool clockReady=false;
   bool online=false;
   PollSchedule schedule;
+  bool reduced[2]{};
   static Board boards[2];
   Config active[2]{};
   for (;;) {
@@ -28,7 +29,6 @@ void worker(void *) {
       if (!online) {
         online=true;
         configTzTime(berlin,"pool.ntp.org","0.pool.ntp.org","1.pool.ntp.org");
-        schedule=PollSchedule{};
         if (*HEHE_OTA_PASSWORD) {
           ArduinoOTA.setHostname("heheinfo");
           ArduinoOTA.setPassword(HEHE_OTA_PASSWORD);
@@ -53,12 +53,17 @@ void worker(void *) {
         for (int j=0;j<2;++j) {
           if (xQueueReceive(updates[j],&active[j],0)==pdTRUE) {
             boards[j]=Board{};
-            schedule.pending[j]=true;
+            reduced[j]=false;
           }
         }
         int i=schedule.take(millis(),control::intervalMs());
         if (i>=0) {
-          boards[i].failed=!fetchBoard(active[i].station,boards[i]);
+          bool ok=fetchBoard(active[i].station,boards[i],reduced[i]);
+          schedule.complete(i,millis());
+          // While a smaller retry is pending, keep the previous state and
+          // timestamp. Stale data still expires even during a retry.
+          if (ok || !reduced[i] || !boards[i].received) boards[i].failed=!ok;
+          Serial.printf("VRR %d abgeschlossen bei %lu ms\n",i+1,(unsigned long)millis());
           boards[i].revision=active[i].revision;
           xQueueOverwrite(mailbox[i],&boards[i]);
         }
