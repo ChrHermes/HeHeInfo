@@ -6,8 +6,15 @@ W,H,D=136,84,65
 angle=20
 s,c=sin(radians(angle)),cos(radians(angle))
 wall,seam=2.6,16
-# DJ28 R5, M3 × 4 × 5 (Länge 4 mm, Außendurchmesser 5 mm)
-insert,depth,mouth,lead=4.65,5.2,5.30,.4
+# Platine M3 × 4 × 5, Rückschale M3 × 8 × 5. Je 1,2 mm Reserve.
+insert,mouth,lead=4.65,5.30,.4
+board_depth=5.2
+# Schraubenlänge ab Kopfunterseite, ohne Scheibe. Achsen normal zur Front.
+rear_screw=20
+case_depth=8.0+1.2
+head_seat=seam+16.0  # Kopfauflagen unverändert wie V4
+engagement=rear_screw-(head_seat-seam)
+assert 0 < engagement < case_depth < seam-wall and rear_screw > engagement
 board_radius=3.65
 usb=1       # +1 rechts, -1 links (von vorne)
 seat=7.4    # PCB-Vorderseite. Glas bei 3.35
@@ -38,14 +45,14 @@ opening=Part.makeLoft([Part.makePolygon([p+V(cx,0,0) for p in window(w,h,z)])
         for w,h,z in [(90,62,-1),(90,62,0),(86.6,58.6,1.7),(86.6,58.6,4)]],True,True)
 front=front.cut(opening)
 front=front.cut(box(54 if usb==1 else -74,-11,5,20,22,14))
-def boss(body,x,y,end,r):
+def boss(body,x,y,end,r,depth):
     body=body.fuse(cyl(x,y,2,r,end-2))
     body=body.cut(cyl(x,y,end-depth,insert/2,depth+.2))
     return body.cut(Part.makeCone(insert/2,mouth/2,lead,V(x,y,end-lead)))
 for x,y in board:
-    front=boss(front,x,y,seat,board_radius)
+    front=boss(front,x,y,seat,board_radius,board_depth)
 for x,y in case:
-    front=boss(front,x,y,seam,4.85)
+    front=boss(front,x,y,seam,4.85,case_depth)
 # Seitliche Führungen und Anschläge, 0.35 mm Luft zur Rückschale
 for side in [-1,1]:
     for y in [-21,24]:
@@ -54,7 +61,7 @@ for side in [-1,1]:
 rear=outer.cut(inner).common(slab(seam,90))
 for x,y in case:
     rear=rear.fuse(cyl(x,y,seam,4.85,60).common(outer))
-    rear=rear.cut(cyl(x,y,15,1.75,65)).cut(cyl(x,y,21,3.55,60))
+    rear=rear.cut(cyl(x,y,seam-1,1.75,65)).cut(cyl(x,y,head_seat,3.55,60))
 # Entlüftung oben und unten an der Rückwand
 for i in range(-5,6):
     v=box(i*7-1.6,-53,D-H*s/(2*c)-14.5,3.2,106,9.5)
@@ -115,7 +122,13 @@ def stylus(shell):
 assembled=stylus(world(rear))
 assert assembled.common(world(front)).Volume<.001
 for x,y in case:
-    assert assembled.common(world(cyl(x,y,21.01,3.54,60))).Volume<.001
+    # Durchgang und freier Zugang von hinten, einschließlich Stifthalter.
+    assert assembled.common(world(cyl(x,y,head_seat+.01,3.54,60))).Volume<.001
+    assert assembled.common(world(cyl(x,y,seam,1.74,head_seat-seam))).Volume<.001
+    # Vollständige Kopfauflage und versenkter Zylinderkopf Ø 5,5 × 3.
+    support=cyl(x,y,head_seat-.5,2.75,.5).cut(cyl(x,y,head_seat-.5,1.75,.5))
+    assert support.cut(rear).Volume<.001
+    assert cyl(x,y,head_seat,2.75,3).cut(outer).Volume<.001
 back=assembled.copy()
 back.rotate(V(),V(1,0,0),-90)
 back.translate(V(0,0,D))
