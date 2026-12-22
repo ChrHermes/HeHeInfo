@@ -99,11 +99,15 @@ Im Liveprofil gibt es unter **Haltestellen** zwei unabhängige Bereiche, **Oben*
 2. Einen U-Bahn-Halt auswählen und **Linien und Richtungen laden** drücken. Für die bestehende Haltestelle führt **Favorit wählen** direkt zur Linienauswahl.
 3. Eine Kombination aus Linie und Fahrziel oder **Kein Favorit** wählen und speichern. Die Änderung gilt nur für diese Displayhälfte und bleibt nach einem Neustart erhalten.
 
+An allen Haltestellen zeigt **←** die Linienrichtung **R** und **→** die Linienrichtung **H**. Die Firmware liest dafür das vierte Feld der VRR-Linienkennung `transportation.id` aus. Es entspricht dem Feld `motDivaParams.direction` im XML-Format. Die geografische Bedeutung hängt von Linie und Haltestelle ab.
+
+An der Benrather Straße U und Steinstraße / Königsallee weist **← zur Heinrich-Heine-Allee**. Nur an diesen beiden Stationen dient das Gleis (`location.properties.platformName`) als Ersatz, falls H oder R fehlt. Gleis 1 und 2 stehen für ← und →, an der Steinstraße zusätzlich 3 und 4 für ← und →. Bei unbekannter Richtung bleibt der Platz leer.
+
 Das Herz markiert die nächste passende Abfahrt in der ersten Zeile der Übersicht und der Detailansicht. Die übrigen Zeilen bleiben zeitlich sortiert. Alle Texte verwenden dasselbe Zeichenraster. Die Stationsnamen sind um einen Pixel verstärkt. Lange Namen werden am Ende mit zwei Punkten gekürzt. Im Beispiel steht die U72 nach Benrath trotz 16 Minuten Wartezeit oben.
 
 ![Beispiel mit späterer Lieblingsfahrt](docs/favorite.png)
 
-Die Auswahl stammt aus den nächsten bis zu 40 vom VRR gemeldeten Ereignissen. Sie umfasst daher nicht zwingend alle Linien des Tages. Bei identischer Linie zählen unterschiedliche Endziele als eigene Richtungen. Wenn die gewählte Verbindung im aktuellen Zeitfenster fehlt oder die Daten veraltet sind, bleiben Linie und Ziel mit einem Strich statt einer Zeit sichtbar. Der gespeicherte Favorit bleibt auch bei vorübergehend fehlenden Fahrten auswählbar.
+Die Auswahl stammt aus den nächsten bis zu 40 vom VRR gemeldeten Ereignissen. Sie umfasst daher nicht zwingend alle Linien des Tages. Bei identischer Linie zählen unterschiedliche Endziele als eigene Richtungen. Fehlt die gewählte Verbindung im aktuellen Zeitfenster, stehen alle Zeilen für andere Abfahrten in zeitlicher Reihenfolge zur Verfügung. Bei einer gültigen leeren Liste erscheint „Keine Abfahrten“. Der Favorit bleibt gespeichert und rückt automatisch wieder mit Herz an die erste Stelle, sobald eine passende Fahrt vorliegt.
 
 ## Livebetrieb
 

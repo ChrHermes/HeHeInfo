@@ -8,6 +8,7 @@ constexpr uint16_t amber=0xFC66, dim=0x92A2;
 struct Band {
   char left[96],middle[96],right[32];
   int y,height;
+  Arrow arrow;
   enum Style { Title, Back, Train, Footer } style;
 };
 Band previous[9];
@@ -60,8 +61,16 @@ void paint(int index,const Band &b) {
   strip.fillSprite(TFT_BLACK);
   int cy=b.height/2+1;
   if (b.style==Band::Train) {
-    dots(b.left,9,cy,62,amber);
-    dots(b.middle,78,cy,304,amber);
+    dots(b.left,9,cy,b.arrow==Arrow::None?62:48,amber);
+    if (b.arrow!=Arrow::None) {
+      strip.fillRect(61,cy-1,13,2,amber);
+      for (int j=0;j<6;++j) {
+        int x=b.arrow==Arrow::Right?72-j:61+j;
+        strip.fillRect(x,cy-1-j,2,2,amber);
+        strip.fillRect(x,cy-1+j,2,2,amber);
+      }
+    }
+    dots(b.middle,82,cy,300,amber);
     dots(b.right,386,cy,86,amber,true);
   } else {
     bool footer=b.style==Band::Footer, back=b.style==Band::Back;
@@ -135,18 +144,15 @@ void render(const Navigation &nav,const Board *boards,time_t now,const char *sta
       row.height=detail?40:38;
       row.y=header.y+header.height+i*row.height;
       const Route &fav=stations[s].favorite;
-      bool pinned=!i && *fav.line;
       if (auto d=board.visible(i,now,&fav)) {
+        row.arrow=d->arrow;
+        bool pinned=!i && *fav.line && fav.matches(d->line,d->destination);
         snprintf(row.left,sizeof row.left,"%s%s",pinned?heart:"",d->line);
         snprintf(row.middle,sizeof row.middle,"%s",shortDestination(d->destination));
         if (d->cancelled) strcpy(row.right,"Ausfall");
         else if (d->minutes(now)==0) strcpy(row.right,"sofort");
         else snprintf(row.right,sizeof row.right,"%s%d",d->predicted?"":"~",d->minutes(now));
-      } else if (pinned) {
-        snprintf(row.left,sizeof row.left,"%s%s",heart,fav.line);
-        snprintf(row.middle,sizeof row.middle,"%s",shortDestination(fav.destination));
-        strcpy(row.right,"-");
-      } else if (!i || (i==1 && *fav.line && !board.visible(0,now,&fav))) {
+      } else if (!i) {
         strcpy(row.middle,board.stale(now)?"Daten veraltet":board.received?"Keine Abfahrten":
                board.failed?"VRR-Fehler":"Warte auf Daten");
       }

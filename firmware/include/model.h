@@ -4,10 +4,13 @@
 
 #include "stations.h"
 
+enum class Arrow : uint8_t { None, Left, Right };
+
 struct Departure {
   time_t when, planned;
   char line[8], destination[88];
   bool cancelled, predicted;
+  Arrow arrow=Arrow::None;
   static constexpr int graceSeconds=30;
   int minutes(time_t now) const { return when <= now ? 0 : (when-now)/60; }
   bool visible(time_t now) const {
@@ -48,13 +51,13 @@ struct Board {
     if (!received || stale(now)) return nullptr;
     const Departure *first=nullptr;
     if (favorite && *favorite->line) {
-      if (pinned.visible(now)) first=&pinned;
+      if (pinned.visible(now) && favorite->matches(pinned.line,pinned.destination)) first=&pinned;
       else for (int i=0;i<count;++i)
         if (rows[i].visible(now) && favorite->matches(rows[i].line,rows[i].destination)) {
           first=&rows[i];
           break;
         }
-      if (index--==0) return first;
+      if (first && index--==0) return first;
     }
     bool skipped=false;
     for (int i=0;i<count;++i) {

@@ -155,6 +155,20 @@ int main() {
   assert(rapid::utc("2026-12-21T17:42Z")==now);
   assert(!rapid::utc("2026-02-29T17:42:00Z"));
   assert(rapid::utc("2028-03-01T00:00:00Z")-rapid::utc("2028-02-29T23:59:00Z")==60);
+  // DIVA direction takes precedence even if the departure changes platforms.
+  assert(rapid::direction(defaults[0].id,"rbg:70072: :R:j26","2")==Arrow::Left);
+  assert(rapid::direction(defaults[1].id,"dvg:20079: :H:j26","1")==Arrow::Right);
+  assert(rapid::direction(defaults[1].id,"","3")==Arrow::Left);
+  assert(rapid::direction(defaults[1].id,"rbg:70076: :X:j26","4")==Arrow::Right);
+  assert(rapid::direction(defaults[0].id,"","1")==Arrow::Left);
+  assert(rapid::direction(defaults[0].id,"","2")==Arrow::Right);
+  assert(rapid::direction(defaults[0].id,"bad:R:id","3")==Arrow::None);
+  assert(rapid::direction(defaults[1].id,"rbg:70076: :RH:j26","")==Arrow::None);
+  const char *otherStop="de:05111:99999";
+  assert(rapid::direction(otherStop,"rbg:70072: :R:j26","2")==Arrow::Left);
+  assert(rapid::direction(otherStop,"dvg:20079: :H:j26","")==Arrow::Right);
+  assert(rapid::direction(otherStop,"","1")==Arrow::None);
+  assert(rapid::direction(otherStop,"rbg:70072: :X:j26","2")==Arrow::None);
   Board b;
   std::ifstream file("firmware/test/demo.json");
   std::stringstream ref;
@@ -165,9 +179,9 @@ int main() {
   assert(b.count==4 && b.rows[0].predicted && b.rows[0].minutes(now)==2);
   assert(b.rows[1].minutes(now)==5 && !b.rows[1].predicted);
   std::stringstream input(R"({"locations":[{"id":"de:05111:18287"}],"stopEvents":[
-    {"transportation":{"product":{"class":2},"number":"U72","destination":{"name":"Mitte"}},
+    {"transportation":{"id":"rbg:70072: :H:j26","product":{"class":2},"number":"U72","destination":{"name":"Mitte"}},
      "location":{"id":"de:05111:18287:1:1"},"departureTimePlanned":"2026-12-21T17:43:00Z","departureTimeEstimated":"2026-12-21T17:48:00Z"},
-    {"transportation":{"number":"U71"},"departureTimePlanned":"2026-12-21T17:44:00Z","realtimeStatus":["CANCELLED"]},
+    {"location":{"properties":{"platformName":"1"}},"transportation":{"number":"U71"},"departureTimePlanned":"2026-12-21T17:44:00Z","realtimeStatus":["CANCELLED"]},
     {"transportation":{"number":"U71"},"departureTimePlanned":"2026-12-21T17:41:00Z"},
     {"transportation":{"number":"U72E"},"departureTimePlanned":"2026-12-21T17:45:00Z"},
     {"transportation":{"number":"U79"},"location":{"id":"de:05111:18234:2"},"departureTimePlanned":"2026-12-21T17:45:00Z"}
@@ -175,6 +189,7 @@ int main() {
   assert(rapid::parse(input,stations[0].id,now,b));
   assert(b.count==2 && b.rows[0].cancelled && b.rows[1].minutes(now)==6);
   assert(!strcmp(b.rows[1].destination,"Mitte"));
+  assert(b.rows[0].arrow==Arrow::Left && b.rows[1].arrow==Arrow::Right);
   assert(b.visible(0,now+89) && !b.visible(0,now+90));
   assert(b.visible(0,now+89)->minutes(now+89)==0);
   std::stringstream bad("{}");
@@ -224,7 +239,7 @@ int main() {
   strcpy(dep.destination,"Gegenrichtung");
   dep.when=now+20;
   sample.insert(dep,&favorite);
-  assert(!sample.visible(0,now,&favorite) && sample.visible(1,now,&favorite)==&sample.rows[0]);
+  assert(sample.visible(0,now,&favorite)==&sample.rows[0] && !sample.visible(1,now,&favorite));
   strcpy(dep.destination,"Ratingen 39");
   dep.when=now+60;
   sample.insert(dep,&favorite);
@@ -251,6 +266,24 @@ int main() {
                      "departureTimePlanned":"2026-12-21T17:43:00Z"},)");
   assert(live.pinned.minutes(now)==1 && live.pinned.minutes(now+1)==0);
   assert(live.rows[1].minutes(now+1)==20);
+  // Service gap: other direction only, no departures at all, then service resumes.
+  Board gap;
+  refresh(gap,80,"");
+  assert(gap.pinned.when==now+1260);
+  std::stringstream opposite(R"({"locations":[{"id":"de:05111:18287"}],"stopEvents":[
+    {"transportation":{"number":"U72","destination":{"name":"Benrath"}},"departureTimePlanned":"2026-12-21T17:55:00Z"},
+    {"transportation":{"number":"U71","destination":{"name":"Rath"}},"departureTimePlanned":"2026-12-21T17:50:00Z"}
+  ]})");
+  assert(rapid::parse(opposite,stations[0].id,now+91,gap,&route));
+  assert(!gap.failed && !gap.pinned.when && gap.count==2);
+  assert(!strcmp(gap.visible(0,now+91,&route)->line,"U71"));
+  assert(!strcmp(gap.visible(1,now+91,&route)->destination,"Benrath"));
+  std::stringstream emptyFeed(R"({"locations":[{"id":"de:05111:18287"}],"stopEvents":[]})");
+  assert(rapid::parse(emptyFeed,stations[0].id,now+101,gap,&route));
+  assert(gap.received==now+101 && !gap.failed && !gap.visible(0,now+101,&route));
+  refresh(gap,111,"");
+  assert(gap.visible(0,now+111,&route)==&gap.pinned && gap.pinned.when==now+1260);
+
   Board repeated=live;
   refresh(repeated,75,R"({"transportation":{"number":"U72","destination":{"name":"Mitte"}},
                           "departureTimePlanned":"2026-12-21T17:43:00Z"},)");
@@ -314,6 +347,8 @@ int main() {
   assert(nav.page==Page::Detail && nav.station==0);
   draw();
   screen.save(".build/detail.ppm");
+  static uint16_t detail[320][480];
+  memcpy(detail,screen.screen,sizeof detail);
   nav.tap(420,20,12);
   assert(nav.page==Page::Overview);
   draw();
@@ -335,6 +370,8 @@ int main() {
   assert(memcmp(overview,screen.screen,144*sizeof overview[0]));
   assert(!memcmp(overview[144],screen.screen[144],144*sizeof overview[0]));
   screen.save(".build/favorite.ppm");
+  assert(screen.screen[44][67]==0xFC66 && !screen.screen[44][66]); // right arrow
+  assert(screen.screen[82][66]==0xFC66 && !screen.screen[82][68]); // left arrow
   auto checkGlyph=[&](int x,int y,const uint8_t (&columns)[5],bool bold=false) {
     for (int dx=0;dx<10;++dx)
       for (int dy=0;dy<16;++dy)
@@ -348,11 +385,11 @@ int main() {
   checkGlyph(9,61,{0x1c,0x3e,0x7c,0x3e,0x1c});
   strcpy(stations[0].favorite.destination,"D-Nicht im Fahrplan");
   draw();
-  checkGlyph(9,61,{0x1c,0x3e,0x7c,0x3e,0x1c});
+  assert(!memcmp(detail,screen.screen,sizeof detail));
   nav.tap(420,20,12);
-  stations[0]=defaults[0];
   draw();
   assert(!memcmp(overview,screen.screen,sizeof overview));
+  stations[0]=defaults[0];
   demo(boards,now);
   strcpy(stations[0].favorite.line,"U72");
   strcpy(stations[0].favorite.destination,"Ratingen Mitte");

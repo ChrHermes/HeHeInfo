@@ -33,6 +33,25 @@ inline bool cancelled(JsonObjectConst event) {
   return false;
 }
 
+// The fourth DIVA field is motDivaParams.direction in the VRR XML response.
+inline Arrow direction(const char *stop,const char *lineId,const char *platform) {
+  const char *field=lineId;
+  for (int i=0;i<3 && field;++i) {
+    field=strchr(field,':');
+    if (field) ++field;
+  }
+  if (field && *field && (!field[1] || field[1]==':')) {
+    if (*field=='R') return Arrow::Left;
+    if (*field=='H') return Arrow::Right;
+  }
+  // Platform numbering is local to these two stations.
+  bool stein=!strcmp(stop,"de:05111:18234");
+  if (!stein && strcmp(stop,"de:05111:18287")) return Arrow::None;
+  if (!strcmp(platform,"1") || (stein && !strcmp(platform,"3"))) return Arrow::Left;
+  if (!strcmp(platform,"2") || (stein && !strcmp(platform,"4"))) return Arrow::Right;
+  return Arrow::None;
+}
+
 // Bound retained JSON even if a server ignores the requested limit.
 struct Budget : ArduinoJson::Allocator {
   struct alignas(max_align_t) Block { size_t size; };
@@ -62,12 +81,14 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
   filter["locations"][0]["id"]=true;
   auto event=filter["stopEvents"][0].to<JsonObject>();
   event["location"]["id"]=true;
+  event["location"]["properties"]["platformName"]=true;
   event["departureTimePlanned"]=true;
   event["departureTimeEstimated"]=true;
   event["realtimeStatus"]=true;
   event["isCancelled"]=true;
   event["properties"]["isCancelled"]=true;
   auto t=event["transportation"].to<JsonObject>();
+  t["id"]=true;
   t["number"]=true;
   t["disassembledName"]=true;
   t["product"]["class"]=true;
@@ -97,6 +118,7 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
     const char *line=tr["disassembledName"] | (tr["number"] | "");
     if (!Route::subway(line)) continue;
     Departure d{};
+    d.arrow=direction(id,tr["id"] | "",e["location"]["properties"]["platformName"] | "");
     d.cancelled=cancelled(e);
     time_t estimate=utc(e["departureTimeEstimated"]);
     time_t plan=utc(e["departureTimePlanned"]);
