@@ -76,7 +76,13 @@ struct Budget : ArduinoJson::Allocator {
 };
 
 template<class Input>
-bool parse(Input &input, const char *id, time_t now, Board &out,const Route *favorite=nullptr, Choices *choices=nullptr) {
+bool parse(Input &input, const char *id, time_t now, Board &out,const Route *favorite=nullptr,
+           Choices *choices=nullptr,const char **error=nullptr) {
+  auto fail=[error](const char *why) {
+    if (error) *error=why;
+    return false;
+  };
+  if (error) *error=nullptr;
   JsonDocument filter;
   filter["locations"][0]["id"]=true;
   auto event=filter["stopEvents"][0].to<JsonObject>();
@@ -95,9 +101,13 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
   t["destination"]["name"]=true;
   Budget budget;
   JsonDocument doc(&budget);
-  if (filter.overflowed() || deserializeJson(doc,input,DeserializationOption::Filter(filter),
-       DeserializationOption::NestingLimit(24)) || doc.overflowed() ||
-       doc["locations"][0]["id"]!=id || !doc["stopEvents"].is<JsonArray>()) return false;
+  if (filter.overflowed()) return fail("Filter-Speicher");
+  auto result=deserializeJson(doc,input,DeserializationOption::Filter(filter),
+                              DeserializationOption::NestingLimit(24));
+  if (result) return fail(result.c_str());
+  if (doc.overflowed()) return fail("JSON-Speicher");
+  if (doc["locations"][0]["id"]!=id) return fail("Stations-ID");
+  if (!doc["stopEvents"].is<JsonArray>()) return fail("stopEvents");
   Board next;
   // A trip may disappear from the feed shortly before its departure minute.
   // Keep the original deadline, never extend it on subsequent refreshes.
@@ -137,7 +147,7 @@ bool parse(Input &input, const char *id, time_t now, Board &out,const Route *fav
       if (keep[i] && out.rows[i].sameTrip(d)) keep[i]=false;
     if (d.visible(now)) next.insert(d,favorite);
   }
-  if (missingTime && !validTime) return false;
+  if (missingTime && !validTime) return fail("Abfahrtszeit");
   for (int i=0;i<out.count;++i)
     if (keep[i]) next.insert(out.rows[i],favorite);
   next.received=now;

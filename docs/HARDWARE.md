@@ -25,6 +25,14 @@ Das per USB verifizierte Liveprofil lud das gespeicherte WLAN und die Ortszeit. 
 
 Die Vorschauen und Tests prüfen „sofort“, den 30-Sekunden-Puffer bei fehlender Fahrt, geänderte Prognosen, Ausfälle, die verstärkten Überschriften und die Statuszeile. Der Vergleich mit echten Abfahrten am Bahnsteig und die Sichtprüfung am Panel stehen aus.
 
+## Gerätetest vom 23.12.2026
+
+Beim Fehler „Daten veraltet“ antwortete das Display auf 100 von 100 Pings. Alle 19 beobachteten VRR-Abrufe lieferten HTTP 200 mit vollständiger gzip-Übertragung, die Verarbeitung scheiterte jedes Mal. Nach einem Neustart scheiterten drei der vier beobachteten Abrufe. Die alte Firmware protokolliert keine genaue Fehlerursache.
+
+Mit wiederverwendetem 32-KiB-Fenster und zusätzlicher Diagnose fehlte bei 7 von 20 Abrufen während der TLS-Verbindung zusammenhängender Speicher für den 20-KiB-Empfangspuffer. Die unkomprimierten Ersatzabrufe lieferten wieder Abfahrten. Das Signal lag bei etwa −76 dBm.
+
+Nach Umstellung auf Empfang im selben Fenster und Kopieren nach dem TLS-Abbau gelangen in rund dreieinhalb Minuten alle 30 gzip-Abrufe mit Limit 40. Beide Stationen lieferten je 15 Mal zwölf Abfahrten. Der größte freie Block nach dem Abruf blieb bei 45.044 Byte. 25 von 28 Abständen derselben Station lagen im Zielbereich, Median 13,35 Sekunden, Spanne 13,21 bis 19,42 Sekunden. Die Signalstärke war nach dem Neustart mit −48 bis −44 dBm höher. Dauerbetrieb bei schwächerem Empfang und Sichtprüfung am Panel stehen aus.
+
 ## Weitere Prüfpunkte
 
 1. Platinenbezeichnung und Flashgröße prüfen. Demo per USB installieren, Querformat, Schwarz und Orange kontrollieren. Bei Bildfehlern zuerst Boardtyp und SPI-Takt prüfen.

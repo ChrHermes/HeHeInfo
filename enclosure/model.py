@@ -44,7 +44,13 @@ cx=-2.675*usb
 opening=Part.makeLoft([Part.makePolygon([p+V(cx,0,0) for p in window(w,h,z)])
         for w,h,z in [(90,62,-1),(90,62,0),(86.6,58.6,1.7),(86.6,58.6,4)]],True,True)
 front=front.cut(opening)
-front=front.cut(box(54 if usb==1 else -74,-11,5,20,22,14))
+# DJ28 R6: Fenster 13,8 × 7,3 mm. Beim HH40 liegt die Fuge
+# hinter der Öffnung, deshalb auch die beiden hinteren Ecken abrunden.
+usb_axis=seat+1.6+1.6  # Platinenstärke und geschätzte Buchsenmitte ab PCB
+def usb_profile(width,height,radius):
+    tool=box(54 if usb==1 else -74,-width/2,usb_axis-height/2,20,width,height)
+    return tool.makeFillet(radius,[e for e in tool.Edges if e.BoundBox.XLength>19])
+front=front.cut(usb_profile(13.8,7.3,1.65))
 def boss(body,x,y,end,r,depth):
     body=body.fuse(cyl(x,y,2,r,end-2))
     body=body.cut(cyl(x,y,end-depth,insert/2,depth+.2))
@@ -53,11 +59,31 @@ for x,y in board:
     front=boss(front,x,y,seat,board_radius,board_depth)
 for x,y in case:
     front=boss(front,x,y,seam,4.85,case_depth)
-# Seitliche Führungen und Anschläge, 0.35 mm Luft zur Rückschale
-for side in [-1,1]:
-    for y in [-21,24]:
-        front=front.fuse(box(63.25 if side==1 else -66.5,y,2.4,3.25,8,13.6))
-        front=front.fuse(box(63.25 if side==1 else -65.05,y,15.9,1.8,8,2.3))
+# Umlaufender Falz, auch um die vier Schraubkanäle. Die obere
+# Innenkante muss beim axialen Einführen bereits durch die Fuge passen.
+lip_height,clearance,lip_width=2.2,.35,1.4
+def contour(gap,travel=lip_height):
+    boundary=prism(wall+gap)
+    entry=boundary.copy()
+    entry.translate(V(0,0,travel))
+    boundary=boundary.common(entry)
+    for x,y in case:
+        boundary=boundary.cut(cyl(x,y,10,4.85+gap,15))
+    return boundary
+limit=contour(clearance)
+core=contour(clearance+lip_width)
+lip=limit.cut(core).common(slab(seam,seam+lip_height))
+assert len(lip.Solids)==1
+# Stufenweise nach innen wachsen, damit die Lippe im Druck aufliegt.
+for step in range(1,10):
+    fraction=step/9
+    z=seam-(10-step)*.4
+    inset=contour((clearance+lip_width)*fraction,lip_height*fraction)
+    base=outer.common(slab(z,z+.4)).cut(inset)
+    for x,y in case:
+        base=base.cut(cyl(x,y,10,3.8,10))
+    front=front.fuse(base)
+front=front.fuse(lip).cut(usb_profile(13.8,7.3,1.65))
 rear=outer.cut(inner).common(slab(seam,90))
 for x,y in case:
     rear=rear.fuse(cyl(x,y,seam,4.85,60).common(outer))
@@ -81,9 +107,13 @@ def save(a,name):
     assert m.isSolid()
     m.write('HH40-'+name+'.stl')
 assert front.common(rear).Volume<.001
+for travel in (.5,1.1,1.7,2.19):
+    shifted=lip.copy()
+    shifted.translate(V(0,0,-travel))
+    assert shifted.common(rear).Volume<.001
 for envelope in [box(-55.555,-30.44,seat+.001,111.11,60.88,1.6),
                  box(-47.285,-30.44,seat-4.05,94.57,60.88,4.05),
-                 box(55 if usb==1 else -73,-8,5.4,18,16,10)]:
+                 usb_profile(12,6,1)]:
     for a in [front,rear]:
         overlap=a.common(envelope)
         assert overlap.Volume<.001,overlap.BoundBox

@@ -1,6 +1,7 @@
 #include "settings.h"
 #if !HEHE_DEMO
 #include <Arduino.h>
+#include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
@@ -50,7 +51,12 @@ static String encode(const char *text) {
   return result;
 }
 
-static bool request(const Station *stop,Board &out,Choices *choices=nullptr,int limit=40,bool *retry=nullptr) {
+static bool request(const Station *stop,Board &out,Choices *choices=nullptr,int limit=40,VrrRetry *retry=nullptr) {
+  // All requests run sequentially on the network worker. Reserve the largest
+  // block before TLS and reuse it across both stations and station searches.
+  static std::unique_ptr<uint8_t[]> window;
+  if (!window) window.reset(new(std::nothrow) uint8_t[TINFL_LZ_DICT_SIZE]);
+  bool compress=window && !(retry && retry->identity);
   const char *id=stop?stop->id:"Suche";
   String url="https://openservice.vrr.de/openservice/";
   if (stop) {
@@ -76,48 +82,61 @@ static bool request(const Station *stop,Board &out,Choices *choices=nullptr,int 
     return ESP_OK;
   };
   auto http=esp_http_client_init(&config);
-  if (!http) return false;
-  esp_http_client_set_header(http,"Accept-Encoding","gzip");
+  if (!http) {
+    if (retry) retry->update(limit,true,false);
+    Serial.println("VRR HTTP init fehlgeschlagen");
+    return false;
+  }
+  // VRR can still send gzip for "identity". Omit the header on fallback
+  // and always decode according to the response's Content-Encoding.
+  if (compress) esp_http_client_set_header(http,"Accept-Encoding","gzip");
   int code=-1;
   if (esp_http_client_open(http,0)==ESP_OK && esp_http_client_fetch_headers(http)>=0)
     code=esp_http_client_get_status_code(http);
   bool ok=false;
+  const char *parseError=nullptr;
   if (code==200 && gzip) {
     constexpr int capacity=20480;
-    std::unique_ptr<uint8_t[]> body(new(std::nothrow) uint8_t[capacity]);
-    int size=body?esp_http_client_read_response(http,reinterpret_cast<char *>(body.get()),capacity):0;
+    // Borrow the unused DEFLATE window for reception. Only after freeing
+    // TLS buffers do we need a separate copy of the actual compressed bytes.
+    static_assert(capacity<=TINFL_LZ_DICT_SIZE,"gzip input exceeds window");
+    int size=window ? esp_http_client_read_response(http,reinterpret_cast<char *>(window.get()),capacity) : 0;
     bool complete=size>0 && esp_http_client_is_complete_data_received(http);
     esp_http_client_cleanup(http);
     http=nullptr;
-    if (complete) {
-      GzipReader reader(body.get(),size);
+    std::unique_ptr<uint8_t[]> body(complete ? new(std::nothrow) uint8_t[size] : nullptr);
+    if (body) {
+      memcpy(body.get(),window.get(),size);
+      GzipReader reader(body.get(),size,window.get());
       Board candidate=out;
-      ok=stop ? rapid::parse(reader,id,time(nullptr),candidate,&stop->favorite,choices)
+      ok=stop ? rapid::parse(reader,id,time(nullptr),candidate,&stop->favorite,choices,&parseError)
               : rapid::search(reader,lookup.stops,lookup.count);
-      ok=ok && reader.complete();
+      bool valid=reader.complete();
+      if (!valid) Serial.printf("VRR gzip Fehler: %s\n",reader.error());
+      ok=ok && valid;
       if (ok && stop) out=candidate;
     }
-    Serial.printf("gzip %d Byte%s\n",size,complete?"":" unvollstaendig");
+    Serial.printf("gzip %d Byte%s\n",size,body?"":window && !complete?" unvollstaendig":" Speicher fehlt");
   } else if (code==200) {
     ResponseReader reader(http);
-    ok=stop ? rapid::parse(reader,id,time(nullptr),out,&stop->favorite,choices)
+    ok=stop ? rapid::parse(reader,id,time(nullptr),out,&stop->favorite,choices,&parseError)
             : rapid::search(reader,lookup.stops,lookup.count);
   }
   if (http) esp_http_client_cleanup(http);
+  if (parseError) Serial.printf("VRR JSON Fehler: %s\n",parseError);
   // Only retry transport failures, timeouts, server errors and invalid payloads.
-  if (retry) *retry=code<0 || code==408 || code>=500 || (code==200 && !ok);
+  if (retry) retry->update(limit,code<0 || code==408 || code>=500 || (code==200 && !ok),
+                           code==200 && gzip && !ok);
+  Serial.printf("VRR %s, RSSI %d dBm, maxBlock %u\n",gzip?"gzip":"identity",
+                int(WiFi.RSSI()),ESP.getMaxAllocHeap());
   Serial.printf("%s HTTP %d %s, limit %d, heap %u, stack %u\n",id,code,
                 ok?"OK":"Fehler",stop?limit:12,ESP.getFreeHeap(),uxTaskGetStackHighWaterMark(nullptr));
   if (ok && stop) Serial.printf("%s: %d Abfahrten, erste Linie %s\n",id,out.count,
                         out.count ? out.rows[0].line : "-");
   return ok;
 }
-bool fetchBoard(const Station &stop,Board &out,bool &reduced) {
-  // A smaller fallback request occupies the next regular polling slot.
-  bool full=*stop.favorite.line && !reduced;
-  bool retry=false;
-  bool ok=request(&stop,out,nullptr,full?40:20,&retry);
-  reduced=full && retry;
+bool fetchBoard(const Station &stop,Board &out,VrrRetry &retry) {
+  bool ok=request(&stop,out,nullptr,retry.limit(*stop.favorite.line),&retry);
   if (!ok) return false;
   out.received=time(nullptr); // Timestamp the completed, validated response.
   return true;

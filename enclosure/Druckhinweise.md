@@ -1,6 +1,6 @@
-# HeHeInfo HH40 · Version 5 · 8-mm-Einsätze für die Rückschale
+# HeHeInfo HH40 · Version 7 · Umlaufende Führungslippe
 
-Zweiteiliges Tischgehäuse mit 20° Neigung zur Senkrechten, 136 × 84 × 65 mm (B × H × T). Die STEP-Datei enthält beide Schalen in Montageposition. Die STL-Dateien liegen in Druckrichtung. Die Rückschale ist identisch mit V4. Nur die Front hat tiefere Aufnahmen für die vier Gehäuseeinsätze.
+Zweiteiliges Tischgehäuse mit 20° Neigung zur Senkrechten, 136 × 84 × 65 mm (B × H × T). Die STEP-Datei enthält beide Schalen in Montageposition. Die STL-Dateien liegen in Druckrichtung. Die Rückschale passt unverändert ab V4. Die Front übernimmt den kleinen USB-C-Ausschnitt aus V6. Die umlaufende Lippe ist in HH40-Lippe.png zur Veranschaulichung türkis markiert und wird zusammen mit der Front gedruckt.
 
 ## Vor dem Druck
 
@@ -8,7 +8,7 @@ Grundlage ist die [LCDWIKI-Zeichnung E32R40T V1.0](https://www.lcdwiki.com/res/E
 
 1. HH40-Gewindeprobe.stl mit dem geplanten Material und Druckprofil drucken. Sie enthält einen kurzen Platinendom und einen langen Gehäusedom. Je einen Einsatz bündig einschmelzen, abkühlen lassen und den Sitz prüfen. Für den Schraubtest die spätere Materialstärke mit Abstandshülsen nachbilden (1,6 mm bzw. 16 mm ohne Scheibe). Schrauben ohne Gegenstück können auf dem Bohrungsgrund aufsetzen. Anschließend HH40-Passprobe.stl für Fenster und Lochbild drucken.
 2. Modul mit Glas Richtung Druckbett auf die vier Dome legen. Die Platine muss ohne Druck auf das Glas aufliegen. Der rechnerische Luftspalt beträgt 0,75 mm. Alle Löcher und die Sichtfläche prüfen. Die Öffnung ist wegen des asymmetrischen Panels 2,675 mm nach links versetzt.
-3. Optional HH40-USB-Probe.stl für die rechte Seite mit zwei Platinenaufnahmen drucken. Platine auf der freien Seite abstützen, Rückschale anlegen und Stecker prüfen. Für abweichende Einsätze den Kernlochdurchmesser im Modell nach Herstellerangabe ändern. Bei umgekehrter Displayorientierung usb auf -1 setzen und neu erzeugen.
+3. Vor der vollständigen Front HH40-USB-Probe.stl für die rechte Seite mit zwei Platinenaufnahmen drucken. Platine auf der freien Seite abstützen, Rückschale anlegen und Stecker prüfen. Für abweichende Einsätze den Kernlochdurchmesser im Modell nach Herstellerangabe ändern. Bei umgekehrter Displayorientierung usb auf -1 setzen und neu erzeugen.
 
 ## Material und Montage
 
@@ -18,8 +18,8 @@ Grundlage ist die [LCDWIKI-Zeichnung E32R40T V1.0](https://www.lcdwiki.com/res/E
 - 4 M3 × 6 mm für die Platine und 4 M3 × 20 mm Vollgewindeschrauben für die Rückschale, jeweils Innensechskant-Zylinderkopf Ø 5,5 mm. Ohne Unterlegscheiben montieren. Die vier Kopfauflagen liegen entlang der Schraubenachse 16 mm von der Trennfuge entfernt. Damit greifen die M3 × 20 mm nominell 4 mm ein und haben 5,2 mm Luft zum Sacklochgrund. M3 × 25 mm nur mit 1 mm Distanzscheibe (Ø außen 6 mm) verwenden, um 8 mm Einschraubtiefe und 1,2 mm Reserve zu erhalten. Ohne Scheibe blieben nur 0,2 mm Reserve. Bei der Platine bleiben ohne Scheibe 0,8 mm Luft. Für die tiefen Kanäle einen schlanken 2,5-mm-Inbus mit mindestens 45 mm freier Länge verwenden.
 - X1C mit 0,4-mm-Düse und PETG HF als Ausgangspunkt mit 0,16 mm Schichthöhe, vier Wandlinien, fünf Boden- und Deckschichten und 15 % Gyroid. Front auf Sichtseite, Rückschale auf Rückwand. Ohne Stützen beginnen und Brücken über Schraubkanälen und Lüftungen im Slicer prüfen.
 - Alle acht Einsätze vor der Elektronik von innen bündig in die Front einschmelzen. Die kurzen Dome haben 2,2 mm Boden. Tiefenanschlag verwenden und vollständig abkühlen lassen.
-- Platine mit den kurzen Schrauben über Kreuz leicht anziehen. USB-Kabel und Touch testen. Die Öffnung ist 22 × 11 mm groß, die Buchse liegt etwa 12 mm zurück. Ein schlanker gerader Stecker ist vorgesehen. Kabel vor dem Schließen abziehen.
-- Rückschale über die vier Führungslaschen setzen. Gerät zur Montage auf die geschützte Front legen. Die langen Schrauben von hinten parallel zu den Kanälen eindrehen. Optional rutschhemmende Füße anbringen, damit die unteren Lüftungsschlitze frei bleiben.
+- Platine mit den kurzen Schrauben über Kreuz leicht anziehen. USB-Kabel und Touch testen. Die Öffnung misst 13,8 × 7,3 mm mit vier Radien von 1,65 mm. Die angenommene Buchsenachse liegt 10,6 mm hinter der Frontfläche. Bis zur Trennfuge bleiben 1,75 mm Steg. Im Slicer die Brücke über der Öffnung prüfen. Im CAD getestet wurde ein mittig sitzendes Steckergehäuse mit 12 × 6 mm und 1 mm Eckenradius. Der Stecker muss über etwa 12,5 mm bis zur Platinenkante schlank genug bleiben. Kabel vor dem Schließen abziehen.
+- Die Rückschale senkrecht zur Displayfläche über die umlaufende Lippe setzen. Die Lippe ist 2,2 mm hoch und nominell 1,4 mm stark. Das seitliche Spiel beträgt 0,35 mm pro Seite. Die Fuge wird verdeckt, das Gehäuse bleibt durchlüftet. Zuerst ohne Schrauben zusammenstecken und bei Widerstand auf Grate prüfen. Gerät zur Montage auf die geschützte Front legen. Die langen Schrauben von hinten parallel zu den Kanälen eindrehen. Optional rutschhemmende Füße anbringen, damit die unteren Lüftungsschlitze frei bleiben.
 
 ## CAD
 

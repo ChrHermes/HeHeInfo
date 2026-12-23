@@ -17,7 +17,7 @@ void worker(void *) {
   bool clockReady=false;
   bool online=false;
   PollSchedule schedule;
-  bool reduced[2]{};
+  VrrRetry retry[2]{};
   static Board boards[2];
   Config active[2]{};
   for (;;) {
@@ -53,16 +53,16 @@ void worker(void *) {
         for (int j=0;j<2;++j) {
           if (xQueueReceive(updates[j],&active[j],0)==pdTRUE) {
             boards[j]=Board{};
-            reduced[j]=false;
+            retry[j]={};
           }
         }
         int i=schedule.take(millis(),control::intervalMs());
         if (i>=0) {
-          bool ok=fetchBoard(active[i].station,boards[i],reduced[i]);
+          bool ok=fetchBoard(active[i].station,boards[i],retry[i]);
           schedule.complete(i,millis());
           // While a smaller retry is pending, keep the previous state and
           // timestamp. Stale data still expires even during a retry.
-          if (ok || !reduced[i] || !boards[i].received) boards[i].failed=!ok;
+          if (ok || !retry[i].reduced || !boards[i].received) boards[i].failed=!ok;
           Serial.printf("VRR %d abgeschlossen bei %lu ms\n",i+1,(unsigned long)millis());
           boards[i].revision=active[i].revision;
           xQueueOverwrite(mailbox[i],&boards[i]);

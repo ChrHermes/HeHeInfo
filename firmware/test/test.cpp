@@ -1,4 +1,5 @@
 #include "net/rapid.h"
+#include "net/service.h"
 #include "ui.h"
 #include "home.h"
 #include "render_clock.h"
@@ -10,6 +11,19 @@
 namespace panel { TFT_eSprite strip; }
 
 int main() {
+  VrrRetry first,second;
+  assert(first.limit(true)==40 && first.limit(false)==20);
+  first.update(40,true,true);
+  assert(first.identity && first.reduced && first.limit(true)==20);
+  assert(!second.identity && second.limit(true)==40);
+  first.update(20,false,false);
+  assert(!first.identity && !first.reduced && first.limit(true)==40);
+  first.update(20,true,true);
+  assert(first.identity && !first.reduced);
+  first.update(20,true,true); // Server ignored the identity request.
+  assert(!first.identity);
+  first.update(40,true,false);
+  assert(!first.identity && first.limit(true)==20);
   PollSchedule schedule;
   uint32_t base=0xfffffff0;
   assert(schedule.take(base,10000)==0);
@@ -193,7 +207,12 @@ int main() {
   assert(b.visible(0,now+89) && !b.visible(0,now+90));
   assert(b.visible(0,now+89)->minutes(now+89)==0);
   std::stringstream bad("{}");
-  assert(!rapid::parse(bad,stations[0].id,now,b) && b.count==2);
+  const char *reason=nullptr;
+  assert(!rapid::parse(bad,stations[0].id,now,b,nullptr,nullptr,&reason) && b.count==2);
+  assert(reason && !strcmp(reason,"Stations-ID"));
+  std::stringstream truncated("{");
+  assert(!rapid::parse(truncated,stations[0].id,now,b,nullptr,nullptr,&reason) && b.count==2);
+  assert(reason && !strcmp(reason,"IncompleteInput"));
   std::stringstream bulk;
   bulk<<R"({"locations":[{"id":"de:05111:18287"}],"stopEvents":[)";
   for (int i=0;i<40;++i) {
@@ -206,7 +225,7 @@ int main() {
   bulk<<R"(,{"transportation":{"number":"U73"}}]})";
   std::stringstream noTime(R"({"locations":[{"id":"de:05111:18287"}],"stopEvents":[{"transportation":{"number":"U73"}}]})");
   assert(!rapid::parse(noTime,stations[0].id,now,b) && b.count==2);
-  assert(rapid::parse(bulk,stations[0].id,now,b) && b.count==12);
+  assert(rapid::parse(bulk,stations[0].id,now,b,nullptr,nullptr,&reason) && b.count==12 && !reason);
   Station hits[12]{};
   int hitCount=0;
   std::stringstream stops(R"({"locations":[
